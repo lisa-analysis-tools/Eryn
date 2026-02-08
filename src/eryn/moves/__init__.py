@@ -11,9 +11,9 @@ default), :class:`GroupStretchMove`, :class:`GaussianMove`, :class:`EigenAxisMov
 Tempering lives in :class:`TemperatureControl` (:mod:`eryn.moves.tempering`).
 """
 
-# from .de import DEMove
-# from .de_snooker import DESnookerMove
 from .combine import CombineMove
+from .de import DEMove, DESnookerMove
+from .groupde import GroupDEMove, GroupDESnookerMove
 from .distgen import DistributionGenerate
 from .distgenrj import DistributionGenerateRJ
 from .eigenaxis import EigenAxisMove
@@ -45,6 +45,8 @@ __all__ = [
     "GaussianMove",
     "RedBlueMove",
     "StretchMove",
+    "DEMove",
+    "DESnookerMove",
     "DistributionGenerateRJ",
     "DistributionGenerate",
     "TemperatureControl",
@@ -53,6 +55,8 @@ __all__ = [
     "GroupMove",
     "GroupStretchMove",
     "RidgeGibbsMove",
+    "GroupDEMove",
+    "GroupDESnookerMove",
     "CombineMove",
     "NUTSMove",
     "NUTSSampler",
