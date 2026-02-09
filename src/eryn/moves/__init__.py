@@ -14,6 +14,7 @@ Tempering lives in :class:`TemperatureControl` (:mod:`eryn.moves.tempering`).
 from .combine import CombineMove
 from .de import DEMove, DESnookerMove
 from .groupde import GroupDEMove, GroupDESnookerMove
+from .infomatrix import InfoMatrixMove
 from .distgen import DistributionGenerate
 from .distgenrj import DistributionGenerateRJ
 from .eigenaxis import EigenAxisMove
@@ -47,6 +48,7 @@ __all__ = [
     "StretchMove",
     "DEMove",
     "DESnookerMove",
+    "InfoMatrixMove",
     "DistributionGenerateRJ",
     "DistributionGenerate",
     "TemperatureControl",
