@@ -15,6 +15,7 @@ from .combine import CombineMove
 from .de import DEMove, DESnookerMove
 from .groupde import GroupDEMove, GroupDESnookerMove
 from .infomatrix import InfoMatrixMove
+from .priordraw import PriorDraw
 from .distgen import DistributionGenerate
 from .distgenrj import DistributionGenerateRJ
 from .eigenaxis import EigenAxisMove
@@ -59,6 +60,7 @@ __all__ = [
     "RidgeGibbsMove",
     "GroupDEMove",
     "GroupDESnookerMove",
+    "PriorDraw",
     "CombineMove",
     "NUTSMove",
     "NUTSSampler",
