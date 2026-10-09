@@ -32,7 +32,14 @@ class GroupStretchMove(GroupMove, StretchMove):
     (``n_iter_update``) can bias the posterior, and ``freeze_after``, which makes the
     move exact after burn-in.
 
+    Periodic parameters use the randomized lift of :class:`~eryn.moves.StretchMove`, which keeps
+    detailed balance across the boundary.
+
     Args:
+        lift_scale (float, optional): For periodic parameters: width of the lift weights, in units
+            of the circular standard deviation of the complement. Default ``2.0``.
+        lift_kmax (int, optional): For periodic parameters: most extra turns a lift may take.
+            Default ``2``.
         **kwargs: Passed whole to BOTH the :class:`~eryn.moves.GroupMove` constructor
             (``nfriends``, ``n_iter_update``, ``live_dangerously``) and the
             :class:`~eryn.moves.StretchMove` constructor (``a``, ``return_gpu``,
@@ -102,7 +109,8 @@ class GroupStretchMove(GroupMove, StretchMove):
             tuple[dict, np.ndarray]: ``(newpos, factors)``: proposed coordinates with the
             shapes of ``s_all`` and log factors ``(d - 1) log z`` of shape
             ``(ntemps, nwalkers)``, with ``d = sum(nleaves_max * ndim)`` over the branches
-            (or ``gibbs_ndim`` when given).
+            (or ``gibbs_ndim`` when given), plus the periodic
+            lift correction.
 
         Raises:
             ValueError: Branches have different walker counts.
@@ -111,6 +119,9 @@ class GroupStretchMove(GroupMove, StretchMove):
         self.zz = None
         random_number_generator = random if not self.use_gpu else self.xp.random
         newpos = {}
+
+        # lift widths per periodic branch, and log w(z r) - log w(r) summed by get_new_points
+        self._lift = {"log_ratio": 0.0}
 
         # iterate over branches
         for i, name in enumerate(s_all):
@@ -142,9 +153,21 @@ class GroupStretchMove(GroupMove, StretchMove):
             Ns = nwalkers
 
             # get actual compliment values
-            c_temp = self.choose_c_vals(
-                name, s, s_inds=s_inds, branch_supps=branch_supps
+            c_temp = self.xp.asarray(
+                self.choose_c_vals(
+                    name, s, s_inds=s_inds, branch_supps=branch_supps
+                )
             )
+
+            if (
+                self.periodic is not None
+                and name in self.periodic.periods
+                and len(self.periodic.periods[name]) > 0
+            ):
+                c_eval = c_temp
+                if s_inds is not None:
+                    c_eval = self.xp.where(s_inds[:, :, :, None], c_temp, self.xp.nan)
+                self._lift[name] = self.lift_widths(name, c_eval)
 
             # use stretch to get new proposals
             newpos[name] = self.get_new_points(
@@ -160,4 +183,11 @@ class GroupStretchMove(GroupMove, StretchMove):
             # adjust factors in place
             self.adjust_factors(factors, ndim, gibbs_ndim)
 
-        return newpos, factors
+        # the lift weights' ratio (after adjust_factors, which assumes (ndim - 1) log z)
+        lift_log_ratio = self._lift["log_ratio"]
+        self._lift = None
+        self._last_log_norm = None
+        if self.use_gpu and not self.return_gpu and hasattr(lift_log_ratio, "get"):
+            lift_log_ratio = lift_log_ratio.get()
+
+        return newpos, factors + lift_log_ratio
