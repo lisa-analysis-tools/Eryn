@@ -19,6 +19,7 @@ import numpy as np
 
 __all__ = [
     "save_checkpoint",
+    "load_checkpoint",
     "save_loss_plot",
     "save_val_nll_trend",
     "save_corner_plot",
@@ -68,9 +69,44 @@ def save_checkpoint(flow, save_path: str, version: int, val_nll=None) -> str:
     return str(save_path)
 
 
+def load_checkpoint(flow_class, save_path: str):
+    """Read back a checkpoint written by :func:`save_checkpoint`.
+
+    Parameters
+    ----------
+    flow_class : type
+        The :class:`~eryn.flows.base.Flow` subclass that wrote the checkpoint.
+    save_path : str
+        Checkpoint path.
+
+    Returns
+    -------
+    tuple or None
+        ``(version, val_nll, snapshot)``, or ``None`` if there is no file at
+        ``save_path``.  ``snapshot`` is the ``{"net", "data_transform"}`` dict
+        that ``flow.set_weights`` takes, with the net weights on the CPU;
+        ``val_nll`` is ``None`` if the checkpoint has none.
+    """
+    if not os.path.exists(str(save_path)):
+        return None
+
+    import h5py
+
+    with h5py.File(str(save_path), "r") as handle:
+        version = int(handle.attrs["version"])
+        val_nll = handle.attrs.get("val_nll")
+        # cpu: the file stores the trainer's device, which may be a GPU this
+        # process should not touch just to read the weights
+        snapshot = flow_class.load(handle, path="flow", device="cpu").get_snapshot()
+    return version, (float(val_nll) if val_nll is not None else None), snapshot
+
+
 
 def save_loss_plot(history, out_dir: str, version: int, val_nll=None, include_version: bool = False) -> str:
-    """Plot one training round's loss curves to ``flow_loss_v<version>.png``.
+    """Plot one training round's loss curves to ``flow_loss.png``.
+
+    The file is overwritten each round unless ``include_version`` is set,
+    which writes ``flow_loss_v<version>.png`` instead.
 
     Parameters
     ----------
@@ -176,8 +212,8 @@ def save_corner_plot(
 
     For each condition the training buffer (black) is overlaid with an equal
     number of samples drawn from the freshly trained flow (blue), on shared
-    axis ranges, to ``flow_corner_v<version>_cond<c>.png``.  Requires the
-    optional ``corner`` package.
+    axis ranges, to ``flow_corner_cond<c>.png`` (``flow_corner_v<version>_cond<c>.png``
+    with ``include_version``).  Requires the optional ``corner`` package.
 
     Parameters
     ----------

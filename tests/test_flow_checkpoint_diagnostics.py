@@ -152,9 +152,9 @@ def test_inline_diagnostics_pngs_and_corner_toggle(tmp_path):
         corner_max_samples=200,
     )
     ex.submit(_training_batch())
-    assert (diag_dir / "flow_loss_v0001.png").is_file()
+    assert (diag_dir / "flow_loss.png").is_file()
     assert (diag_dir / "flow_val_nll_trend.png").is_file()
-    assert (diag_dir / "flow_corner_v0001_cond0.png").is_file()
+    assert (diag_dir / "flow_corner_cond0.png").is_file()
     ex.shutdown()
 
 
@@ -168,7 +168,7 @@ def test_inline_no_corner_without_toggle(tmp_path):
         diagnostics_dir=str(diag_dir),
     )
     ex.submit(_training_batch())
-    assert (diag_dir / "flow_loss_v0001.png").is_file()
+    assert (diag_dir / "flow_loss.png").is_file()
     assert not list(diag_dir.glob("flow_corner_*"))
     ex.shutdown()
 
@@ -214,8 +214,8 @@ def test_process_checkpoint_diagnostics_and_history(tmp_path):
         x = _training_batch(n=16, seed=1)[0]
         assert np.all(np.isfinite(loaded.log_prob(x, context=0)))
 
-        assert (diag_dir / f"flow_loss_v{version:04d}.png").is_file()
+        assert (diag_dir / "flow_loss.png").is_file()
         assert (diag_dir / "flow_val_nll_trend.png").is_file()
-        assert (diag_dir / f"flow_corner_v{version:04d}_cond0.png").is_file()
+        assert (diag_dir / "flow_corner_cond0.png").is_file()
     finally:
         ex.shutdown()

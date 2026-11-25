@@ -300,7 +300,7 @@ class BaseTorchFlow(Flow):
                 handle.close()
 
     @classmethod
-    def load(cls, h5_file, path: str = "flow") -> "BaseTorchFlow":
+    def load(cls, h5_file, path: str = "flow", device: str | None = None) -> "BaseTorchFlow":
         """Load a flow from an HDF5 file.
 
         .. warning::
@@ -314,6 +314,10 @@ class BaseTorchFlow(Flow):
             Source.
         path : str, optional
             HDF5 group path.  Default is ``"flow"``.
+        device : str, optional
+            Device to build the flow on.  Default is ``None``: the device
+            stored in the file, which for an executor checkpoint is the
+            trainer's device.
 
         Returns
         -------
@@ -333,6 +337,8 @@ class BaseTorchFlow(Flow):
             cfg = json.loads(grp.attrs["config"])
             # Strip keys stored separately as pickle blobs (data_transform, conditioning)
             cfg = _strip_pickled_keys(cfg)
+            if device is not None:
+                cfg["device"] = device
 
             # --- data_transform ---
             raw = bytes(grp["data_transform"][()])

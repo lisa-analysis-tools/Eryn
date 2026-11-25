@@ -83,6 +83,20 @@ weights as they land::
         # run the sampler inside the `with` block; ConditionalFlowMove harvests the cold
         # chain into the executor and polls for new versioned weights.
 
+**Restarting a run** — give the executor a ``save_path`` and it writes the
+latest fit there after every round.  An executor built on a ``save_path`` that
+already holds a checkpoint picks up from it: the move proposes from the saved
+flow from its first step, the version counter continues, and the data
+transform stays frozen::
+
+    ex = ProcessExecutor(flow, save_path="flow_ckpt.h5", min_train_samples=2000)
+
+The flow passed in must have the architecture that wrote the checkpoint (a
+mismatch raises).  The training samples are not saved, so the first fit after
+a restart sees only what was harvested since: ``min_train_samples`` sets how
+many samples that is.  Pass ``resume=False`` to ignore the file and start from
+the given flow.
+
 Examples
 --------
 

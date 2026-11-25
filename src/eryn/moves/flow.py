@@ -206,7 +206,8 @@ class ConditionalFlowMove(MHMove):
         :attr:`~eryn.flows.executors.TrainerExecutor.version` is *per-executor-
         instance*: a replacement executor (e.g. a recreated
         :class:`~eryn.flows.executors.ProcessExecutor` after a worker died)
-        restarts its version counter at ``1``.  Without the reset, :meth:`setup`
+        restarts its version counter (at ``1``, or after the version of the
+        checkpoint it resumes from).  Without the reset, :meth:`setup`
         would compare the new executor's version ``1`` against a remembered
         ``loaded_version`` of, say, ``7`` and silently ignore every hot-reload
         for the rest of the run.  Assigning the *same* object that is already

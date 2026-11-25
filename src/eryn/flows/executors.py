@@ -45,6 +45,7 @@ Design contract
 from __future__ import annotations
 
 import copy
+import logging
 import multiprocessing
 import os
 import pickle
@@ -61,6 +62,8 @@ import numpy as np
 # imported lazily inside its functions), so this keeps the module's
 # import-hygiene contract intact.
 from . import diagnostics as _diagnostics
+
+logger = logging.getLogger(__name__)
 
 # NOTE: ``multiprocessing`` is imported at module level — that is torch-free and
 # fine.  torch is NEVER imported here: the worker (:func:`_trainer_worker`)
@@ -116,7 +119,9 @@ class FlowSpec:
         ``data_transform`` / ``conditioning`` objects themselves; building from
         the spec reconstructs an equivalent flow.
     initial_weights : dict
-        CPU-resident weights from ``flow.get_weights()``.
+        CPU-resident weights from ``flow.get_weights()``, or a full
+        ``{"net", "data_transform"}`` snapshot (an executor resuming from a
+        checkpoint builds from one, so the fitted transform comes with it).
 
     Notes
     -----
@@ -352,7 +357,9 @@ class TrainerExecutor(ABC):
         The version counter is local to THIS executor object and starts at
         ``0``.  A *recreated* executor (e.g. a fresh
         :class:`ProcessExecutor` spun up after a worker died) restarts its
-        counter at ``1`` — it has no memory of a predecessor's versions.  Any
+        counter at ``1`` (or, if it resumes from a ``save_path`` checkpoint,
+        after the checkpoint's version) — it has no memory of a predecessor's
+        versions.  Any
         consumer that remembers the highest version it has loaded and compares
         future versions against it MUST reset that memory when it swaps in a new
         executor, or it will silently ignore the replacement's hot-reloads
@@ -412,6 +419,35 @@ class TrainerExecutor(ABC):
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         """Exit the runtime context, calling :meth:`shutdown`."""
         self.shutdown()
+
+
+def _load_resume(save_path, resume: bool, into):
+    """Install the checkpoint at ``save_path`` into the flow ``into``, if there is one.
+
+    Returns ``(version, val_nll, snapshot)``, or ``None`` when there is nothing
+    to resume from (``resume`` is off, no ``save_path``, or no file there).
+
+    Raises
+    ------
+    ValueError
+        If the file is there but cannot be installed, e.g. because the flow
+        architecture changed.  Starting fresh instead would silently overwrite
+        the checkpoint with the next fit.
+    """
+    if not resume or save_path is None:
+        return None
+    try:
+        checkpoint = _diagnostics.load_checkpoint(type(into), save_path)
+        if checkpoint is None:
+            return None
+        into.set_weights(checkpoint[2])
+    except Exception as exc:
+        raise ValueError(
+            f"Could not resume flow training from the checkpoint {save_path}: {exc!r}. "
+            "Move the file away or pass resume=False to start from the given flow."
+        ) from exc
+    logger.info("Resuming flow training from %s (version %d).", save_path, checkpoint[0])
+    return checkpoint
 
 
 def _validate_monitoring_args(save_path, diagnostics_dir, plot_corner) -> None:
@@ -537,8 +573,8 @@ class InlineExecutor(TrainerExecutor):
     save_every : int, optional
         Checkpoint cadence in trained versions.  Default is ``1``.
     diagnostics_dir : str or None, optional
-        Directory for per-round diagnostic PNGs: per-round loss curves
-        (``flow_loss_v####.png``) and a running validation-NLL trend
+        Directory for per-round diagnostic PNGs: the latest round's loss curves
+        (``flow_loss.png``) and a running validation-NLL trend
         (``flow_val_nll_trend.png``).  Plot failures are best-effort — they
         emit a :class:`RuntimeWarning` and never interrupt training.  Default
         is ``None`` (no plots).
@@ -549,9 +585,18 @@ class InlineExecutor(TrainerExecutor):
         ``corner`` package), each diagnostics round also writes one corner
         plot per condition overlaying that round's training buffer with an
         equal number of draws from the freshly trained flow
-        (``flow_corner_v####_cond#.png``).  Default is ``False``.
+        (``flow_corner_cond#.png``, overwritten each round).  Default is ``False``.
     corner_max_samples : int, optional
         Cap on points per data set in each corner plot.  Default is ``5000``.
+    resume : bool, optional
+        Pick up from the checkpoint at ``save_path`` if that file exists: its
+        fit is returned by :meth:`latest_weights` right away, training
+        continues from its weights with its data transform kept frozen, and
+        the version counter continues from its version.  The training samples
+        are not saved, so the first fit after a restart uses only the samples
+        submitted since.  The given ``flow`` must have the architecture that
+        wrote the checkpoint, otherwise a ``ValueError`` is raised.  ``False``
+        ignores the file and starts from ``flow``.  Default is ``True``.
     """
 
     def __init__(
@@ -570,6 +615,7 @@ class InlineExecutor(TrainerExecutor):
         diagnostics_every: int = 1,
         plot_corner: bool = False,
         corner_max_samples: int = 5000,
+        resume: bool = True,
     ):
         self._flow = FlowSpec.from_flow(flow).build()
         self._fit_kwargs = dict(fit_kwargs) if fit_kwargs else {}
@@ -619,6 +665,17 @@ class InlineExecutor(TrainerExecutor):
         self._seen_version = 0
         self._error: BaseException | None = None
         self._shutdown = False
+
+        # Pick up from the checkpoint of a previous run: its fit is the latest
+        # version until this run trains a newer one, and its transform is the
+        # frozen one.
+        checkpoint = _load_resume(self._save_path, resume, self._flow)
+        if checkpoint is not None:
+            self._trained_version, self._latest_val_nll, _ = checkpoint
+            self._transform_fitted = True
+            snapshot = self._flow.get_snapshot()
+            snapshot["net"] = copy.deepcopy(snapshot["net"])
+            self._latest = (self._trained_version, snapshot)
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -929,6 +986,10 @@ class WorkerConfig:
         on each diagnostics round.  Default is ``False``.
     corner_max_samples : int, optional
         Cap on points per data set in each corner plot.  Default is ``5000``.
+    start_version : int, optional
+        Version the worker's counter starts from.  Above ``0`` means the spec
+        is a checkpoint of that version: the next fit is ``start_version + 1``
+        and the data transform is already fitted.  Default is ``0``.
     """
 
     epochs_per_round: int = 20
@@ -945,6 +1006,7 @@ class WorkerConfig:
     diagnostics_every: int = 1
     plot_corner: bool = False
     corner_max_samples: int = 5000
+    start_version: int = 0  # > 0: resumed from a checkpoint of that version
 
 
 def _trainer_worker(spec, cfg, sample_q, weights_q, stop_event, control_q=None):
@@ -1052,10 +1114,11 @@ def _trainer_worker(spec, cfg, sample_q, weights_q, stop_event, control_q=None):
                 if len(buf) > 0
             }
 
-        version = 0
+        version = cfg.start_version
         round_count = 0
         batches_since_fit = 0  # for cfg.train_every
-        transform_fitted = False
+        # resumed: the transform came fitted with the checkpoint and stays frozen
+        transform_fitted = cfg.start_version > 0
         # Per-round (version, val_nll) record feeding the trend plot.
         round_versions: list = []
         round_val_nlls: list = []
@@ -1305,7 +1368,7 @@ class ProcessExecutor(TrainerExecutor):
         Checkpoint cadence in trained versions.  Default is ``1``.
     diagnostics_dir : str or None, optional
         Directory for per-round diagnostic PNGs written by the worker:
-        per-round loss curves (``flow_loss_v####.png``) and a running
+        the latest round's loss curves (``flow_loss.png``) and a running
         validation-NLL trend (``flow_val_nll_trend.png``).  Plot failures are
         best-effort (warning on the child's stderr), never fatal.  Default is
         ``None`` (no plots).
@@ -1316,9 +1379,18 @@ class ProcessExecutor(TrainerExecutor):
         ``corner`` package), each diagnostics round also writes one corner
         plot per condition overlaying that round's training buffer with an
         equal number of draws from the freshly trained flow
-        (``flow_corner_v####_cond#.png``).  Default is ``False``.
+        (``flow_corner_cond#.png``, overwritten each round).  Default is ``False``.
     corner_max_samples : int, optional
         Cap on points per data set in each corner plot.  Default is ``5000``.
+    resume : bool, optional
+        Pick up from the checkpoint at ``save_path`` if that file exists: its
+        fit is returned by :meth:`latest_weights` right away, training
+        continues from its weights with its data transform kept frozen, and
+        the version counter continues from its version.  The training samples
+        are not saved, so the first fit after a restart uses only the samples
+        submitted since.  The given ``flow`` must have the architecture that
+        wrote the checkpoint, otherwise a ``ValueError`` is raised.  ``False``
+        ignores the file and starts from ``flow``.  Default is ``True``.
     start : bool, optional
         Start the worker process in ``__init__``.  Default is ``True``.  See the
         degenerate ``start=False`` state above.
@@ -1353,6 +1425,7 @@ class ProcessExecutor(TrainerExecutor):
         diagnostics_every: int = 1,
         plot_corner: bool = False,
         corner_max_samples: int = 5000,
+        resume: bool = True,
         start: bool = True,
     ):
         fit_kwargs = dict(fit_kwargs) if fit_kwargs else {}
@@ -1380,6 +1453,16 @@ class ProcessExecutor(TrainerExecutor):
         # fits it on the first round and ships it back in each snapshot.
         self._worker_device = worker_device
         self._spec = FlowSpec.from_flow(flow, worker_device=worker_device)
+        # Pick up from the checkpoint of a previous run.  It is installed into
+        # a throwaway CPU clone here so a checkpoint that does not fit fails
+        # now; the worker then builds from the same snapshot.
+        checkpoint = _load_resume(
+            str(save_path) if save_path is not None else None,
+            resume,
+            FlowSpec.from_flow(flow).build(),
+        )
+        if checkpoint is not None:
+            self._spec = replace(self._spec, initial_weights=checkpoint[2])
         self._cfg = WorkerConfig(
             epochs_per_round=int(epochs_per_round),
             min_train_samples=int(min_train_samples),
@@ -1401,6 +1484,7 @@ class ProcessExecutor(TrainerExecutor):
             diagnostics_every=int(diagnostics_every),
             plot_corner=bool(plot_corner),
             corner_max_samples=int(corner_max_samples),
+            start_version=checkpoint[0] if checkpoint is not None else 0,
         )
         self._drop_policy = drop_policy
 
@@ -1422,6 +1506,10 @@ class ProcessExecutor(TrainerExecutor):
         self._latest_history = None
         self._seen_version = 0
         self._exitcode: int | None = None
+        if checkpoint is not None:
+            # the saved fit is the latest version until the worker trains a newer one
+            self._latest = (checkpoint[0], checkpoint[2])
+            self._latest_val_nll = checkpoint[1]
 
         if start:
             self.start()

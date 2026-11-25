@@ -379,7 +379,7 @@ class Flow(ABC):
 
     @classmethod
     @abstractmethod
-    def load(cls, h5_file, path: str = "flow"):
+    def load(cls, h5_file, path: str = "flow", device: str | None = None):
         """Load a flow from an open HDF5 file.
 
         Parameters
@@ -389,6 +389,9 @@ class Flow(ABC):
         path : str, optional
             HDF5 group path from which to load the flow.  Default is
             ``"flow"``.
+        device : str, optional
+            Device to build the flow on.  Default is ``None``: the device
+            stored in the file.
 
         Returns
         -------
