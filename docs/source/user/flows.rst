@@ -161,7 +161,9 @@ Things to set and to expect:
   6000 rows and 1.4 s on 200000.
 - **Restarting.**  A checkpoint written with another data transform is refused
   at start (a checkpoint carries its transform, and would silently replace the
-  one you configured): start in a new folder, or pass ``resume=False``.
+  one you configured): start in a new folder, or pass ``resume=False``.  The
+  same holds for the settings of the transform: a resumed run keeps the
+  ``trim``, ``min_rows`` and ``min_side`` its checkpoint was written with.
 - Gradients (:meth:`~eryn.flows.ZukoFlow.log_prob_and_grad`, hence
   :class:`~eryn.moves.FlowNUTSMove`) are not available with this transform.
 
