@@ -616,6 +616,18 @@ class ZukoFlow(BaseTorchFlow):
         Returns
         -------
         log_prob : np.ndarray, shape (N,), dtype float64
+
+        Notes
+        -----
+        With a mode-aware data transform
+        (:class:`~eryn.flows.torch.transforms.MultimodalWhiteningTransform`)
+        the density is a mixture over the modes of the condition::
+
+            log q(x) = log w_m + [the density above, through the map of mode m]
+
+        with ``m`` the mode whose cell ``x`` lies in, and ``-inf`` where that
+        cell has no mode.  It integrates to less than one: see
+        :meth:`sample_and_log_prob`.
         """
         x = self._validate_x(x)
         if x.shape[0] == 0:
@@ -623,12 +635,17 @@ class ZukoFlow(BaseTorchFlow):
         if base_scale is not None and not (base_scale > 0.0):
             raise ValueError(f"base_scale must be > 0, got {base_scale}")
         ctx, condition = self._resolve(context)
+        if self._mode_aware:
+            return self._log_prob_modes(x, ctx, condition, base_scale)
+        return self._log_prob_one_map(x, ctx, self.data_transform, condition, base_scale)
 
+    def _log_prob_one_map(self, x, ctx, transform, key, base_scale) -> np.ndarray:
+        """Coords-space log density of ``x`` through one map: ``transform`` under its condition id ``key``."""
         # Apply data transform: coords → flow space
-        z = self.data_transform.forward(x, condition)
+        z = transform.forward(x, key)
         z_t = torch.as_tensor(np.asarray(z, dtype=np.float32), device=self.device)
 
-        offsets = self._alias_offsets(condition)
+        offsets = self._alias_offsets(key, transform)
         with torch.no_grad():
             dist = self._get_dist(ctx)
             log_flow = self._log_flow_base(dist, z_t, base_scale, offsets)  # (N,)
@@ -636,11 +653,70 @@ class ZukoFlow(BaseTorchFlow):
         # Per-point log-det: correct for any data_transform (including
         # non-constant-Jacobian transforms such as LogTransform).  The cost
         # is negligible next to the flow forward pass.
-        logdet_raw = self.data_transform.log_abs_det_jacobian(x, z, condition)
+        logdet_raw = transform.log_abs_det_jacobian(x, z, key)
         if hasattr(logdet_raw, "detach"):
             logdet_raw = logdet_raw.detach().cpu().numpy()
         logdet = np.asarray(logdet_raw, dtype=np.float64)
         return (log_flow.cpu().numpy() + logdet).astype(np.float64)
+
+    # ------------------------------------------------------------------
+    # Mode-aware data transform: a mixture over the modes of a condition
+    # ------------------------------------------------------------------
+
+    @property
+    def _mode_aware(self) -> bool:
+        """Whether the data transform maps every mode of a condition with its own map."""
+        return hasattr(self.data_transform, "mode_of")
+
+    def _log_prob_modes(self, x, ctx, condition, base_scale) -> np.ndarray:
+        """Mixture density: per row, the weight of its mode times the density through that mode's map."""
+        transform = self.data_transform
+        mode = transform.mode_of(x, condition)
+        maps, log_weights = transform.maps(condition), transform.log_weights(condition)
+        logq = np.full(x.shape[0], -np.inf, dtype=np.float64)  # a cell without a mode has no density
+        for m in np.unique(mode[mode >= 0]):
+            rows = mode == m
+            logq[rows] = log_weights[m] + self._log_prob_one_map(x[rows], ctx, maps, int(m), base_scale)
+        return logq
+
+    def _draw_modes(self, n, ctx, condition, base_scale) -> tuple:
+        """Draw ``n`` points of the mixture: a mode by its weight, a latent, that mode's inverse map.
+
+        Returns
+        -------
+        x : np.ndarray, shape (n, dims)
+        modes : np.ndarray, shape (n,)
+            The mode each point was drawn for.
+        valid : np.ndarray of bool, shape (n,)
+            Whether the point lies in the cell of that mode.  A point that does
+            not is a void draw: it must be rejected, not relabelled (its density
+            under the mode it landed in is not the density it was drawn with).
+        """
+        transform = self.data_transform
+        weights = torch.as_tensor(np.exp(transform.log_weights(condition)))
+        modes = torch.multinomial(weights, n, replacement=True).numpy()
+        with torch.no_grad():
+            dist = self._get_dist(ctx)
+            if base_scale is None:
+                z_t = dist.rsample((n,))
+            else:
+                z_t, _ = self._scaled_base_rsample_and_log_prob(dist, n, float(base_scale))
+        x = transform.inverse(z_t.reshape(n, self.dims).cpu(), condition, mode=modes)
+        x = np.asarray(x, dtype=np.float64)
+        return x, modes, transform.mode_of(x, condition) == modes
+
+    def _sample_and_log_prob_modes(self, n, ctx, condition, base_scale) -> tuple:
+        """``(x, log_prob, modes)`` of ``n`` draws of the mixture; ``log_prob`` is ``NaN`` for a void draw.
+
+        Never ``-inf``: a Metropolis-Hastings step accepts a proposal whose
+        density is zero, and rejects one whose density is ``NaN``.
+        """
+        x, modes, valid = self._draw_modes(n, ctx, condition, base_scale)
+        logq = np.full(n, np.nan, dtype=np.float64)
+        if valid.any():
+            logq[valid] = self._log_prob_modes(x[valid], ctx, condition, base_scale)
+        logq[~np.isfinite(logq)] = np.nan
+        return x, logq, modes
 
     # ------------------------------------------------------------------
     # log_prob_and_grad
@@ -682,6 +758,11 @@ class ZukoFlow(BaseTorchFlow):
                 np.empty((0, self.dims), dtype=np.float64),
             )
         ctx, condition = self._resolve(context)
+        if self._mode_aware:
+            raise NotImplementedError(
+                f"log_prob_and_grad is not available with {type(self.data_transform).__name__}: "
+                "its density is piecewise (one map per mode)."
+            )
 
         x_t = torch.tensor(x, dtype=torch.float64, requires_grad=True)
 
@@ -738,9 +819,33 @@ class ZukoFlow(BaseTorchFlow):
         Returns
         -------
         samples : np.ndarray, shape (n, dims), dtype float64
+
+        Raises
+        ------
+        RuntimeError
+            With a mode-aware data transform, if ``n`` valid draws are not
+            reached in 100 rounds (void draws are drawn again here, so that
+            every returned point has a density).
         """
-        x, _ = self.sample_and_log_prob(int(n), context=context)
-        return x
+        if not self._mode_aware:
+            x, _ = self.sample_and_log_prob(int(n), context=context)
+            return x
+        n = int(n)
+        if n < 0:
+            raise ValueError(f"n must be non-negative, got {n}")
+        ctx, condition = self._resolve(context)
+        out = np.empty((0, self.dims), dtype=np.float64)
+        for _ in range(100):
+            if len(out) == n:
+                return out
+            x, _, valid = self._draw_modes(n - len(out), ctx, condition, None)
+            out = np.concatenate([out, x[valid]])
+        if len(out) == n:
+            return out
+        raise RuntimeError(
+            f"sample: only {len(out)} of {n} valid draws after 100 rounds; the draws keep leaving the "
+            "cell of their mode."
+        )
 
     # ------------------------------------------------------------------
     # sample_and_log_prob
@@ -783,6 +888,17 @@ class ZukoFlow(BaseTorchFlow):
             Samples in coords space (inverse-transformed from flow space).
         log_prob : np.ndarray, shape (n,), dtype float64
             Coords-space log density at each sample.
+
+        Notes
+        -----
+        With a mode-aware data transform
+        (:class:`~eryn.flows.torch.transforms.MultimodalWhiteningTransform`)
+        a point is drawn for one mode (by the weights) and through that mode's
+        map.  A draw that lands outside the cell of its mode is **void**: it is
+        returned with ``log_prob = NaN``, so that a Metropolis-Hastings step
+        rejects it (``NaN`` compares false).  The valid draws have exactly the
+        density :meth:`log_prob` reports, which is what keeps the step exact
+        although that density integrates to less than one.
         """
         n = int(n)
         if n < 0:
@@ -792,6 +908,9 @@ class ZukoFlow(BaseTorchFlow):
         if base_scale is not None and not (base_scale > 0.0):
             raise ValueError(f"base_scale must be > 0, got {base_scale}")
         ctx, condition = self._resolve(context)
+        if self._mode_aware:
+            x, logq, _ = self._sample_and_log_prob_modes(n, ctx, condition, base_scale)
+            return x, logq
         with torch.no_grad():
             dist = self._get_dist(ctx)
             if base_scale is None:
@@ -1021,6 +1140,11 @@ class ZukoFlow(BaseTorchFlow):
         bad_conditions: list[str] = []
 
         for cond_id, x_c in samples_dict.items():
+            if self._mode_aware:
+                # rows without a mode, or outside the core of theirs, have no
+                # latent worth learning; the order of the others is kept (the
+                # temporal validation split below relies on it)
+                x_c = x_c[self.data_transform.kept(x_c, cond_id)]
             z_c = self.data_transform.forward(x_c, cond_id)
             # Coerce to float32 CPU tensor
             if isinstance(z_c, np.ndarray):
@@ -1252,8 +1376,12 @@ class ZukoFlow(BaseTorchFlow):
     # Internal helper: build / cache distribution for a given context
     # ------------------------------------------------------------------
 
-    def _alias_offsets(self, condition):
+    def _alias_offsets(self, condition, transform=None):
         """Latent-space periodic alias offsets, or ``None`` if there is no sum to do.
+
+        ``transform`` is the map the offsets belong to: the data transform by
+        default, the maps of one condition for a mode-aware transform (then
+        ``condition`` is the mode).
 
         Returns ``None`` (rather than a single zero row) whenever aliasing is
         disabled, the data transform does not expose alias offsets, or the
@@ -1268,7 +1396,8 @@ class ZukoFlow(BaseTorchFlow):
         order = int(getattr(self, "periodic_aliases", 0) or 0)
         if order <= 0:
             return None
-        getter = getattr(self.data_transform, "periodic_alias_offsets", None)
+        transform = self.data_transform if transform is None else transform
+        getter = getattr(transform, "periodic_alias_offsets", None)
         if getter is None:
             return None
         # The FULL lattice is required, not just single-dimension displacements:
