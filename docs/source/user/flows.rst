@@ -38,7 +38,9 @@ The subpackage is organised around a small set of seams:
   which is required for a correct MH acceptance factor.
   :class:`~eryn.flows.IdentityTransform` is the no-op default;
   :class:`~eryn.flows.WhiteningTransform` is a periodic-aware per-condition
-  whitening preprocessor.
+  whitening preprocessor;
+  :class:`~eryn.flows.MultimodalWhiteningTransform` whitens every mode of a
+  condition with its own map (see `Multimodal posteriors`_).
 - **Conditioning.**  :class:`~eryn.flows.ConditioningStrategy` is the protocol
   for encoding discrete condition ids (e.g. reversible-jump leaf counts) as
   context vectors; :class:`~eryn.flows.OneHotLeafConditioning` is the default
@@ -97,6 +99,54 @@ a restart sees only what was harvested since: ``min_train_samples`` sets how
 many samples that is.  Pass ``resume=False`` to ignore the file and start from
 the given flow.
 
+Multimodal posteriors
+---------------------
+
+One mean and one covariance per condition describe a multimodal posterior
+badly: after whitening, its modes are thin slivers far apart in the latent
+space, and the flow fits them poorly.
+:class:`~eryn.flows.MultimodalWhiteningTransform` replaces
+:class:`~eryn.flows.WhiteningTransform` for such cases, with the same
+constructor arguments::
+
+    from eryn.flows import MultimodalWhiteningTransform, ZukoFlow
+
+    transform = MultimodalWhiteningTransform(ndim=11, periodic={5: (0.0, 2 * np.pi)})
+    flow = ZukoFlow(dims=11, data_transform=transform, conditioning=...)
+
+At every fit it finds the modes of each condition and whitens each mode with
+its own map:
+
+- A column is cut where two neighbouring clumps of values are separated by an
+  empty gap wider than ``trim`` (default 5) times the spread of the wider
+  clump.  The cuts of all columns divide the space into cells.  Nothing is
+  assumed about which columns are multimodal, or how.
+- A cell is a mode when it holds at least ``min_rows`` distinct rows (default
+  ``10 * ndim``).  Rows farther than ``trim`` robust standard deviations from
+  the median of their mode are left out of its map.
+- The flow is then a mixture over the modes of one network density: a point
+  has the weight of the mode whose cell it lies in times the density through
+  that mode's map, and zero density in a cell without a mode.
+
+Two consequences are worth knowing when reading a run:
+
+- A draw is made for one mode.  If it lands outside the cell of that mode it is
+  **void**: :meth:`~eryn.flows.ZukoFlow.sample_and_log_prob` returns it with
+  ``log_prob = NaN`` and the Metropolis-Hastings step rejects it.  This keeps
+  the proposal exact; the cost is the share of void draws, which is small when
+  the modes are well separated and grows for the tempered (wider) proposals of
+  hot chains.
+- A walker in a cell without a mode (a mode not yet populated enough) has zero
+  proposal density, so the flow move never moves it; the other moves do.  Once
+  the trainer's buffer holds ``min_rows`` distinct rows there, the next refit
+  makes it a mode.
+
+``transform.fit_summary`` gives, per condition, the rows of each mode, the rows
+left out and the columns that were cut.  The modes are found again at every
+refit of the transform (``refit_transform_every`` of the executor), so they
+follow the chain.  Gradients (:meth:`~eryn.flows.ZukoFlow.log_prob_and_grad`,
+hence :class:`~eryn.moves.FlowNUTSMove`) are not available with this transform.
+
 Examples
 --------
 
@@ -147,6 +197,16 @@ Requires the ``flow`` extra (``pip install eryn[flow]``).
     :members:
     :show-inheritance:
     :inherited-members:
+
+.. autoclass:: eryn.flows.MultimodalWhiteningTransform
+    :members:
+    :show-inheritance:
+    :inherited-members:
+
+.. autofunction:: eryn.flows.modes.gap_cuts
+
+.. autoclass:: eryn.flows.modes.ModeTable
+    :members:
 
 Data Transforms
 ~~~~~~~~~~~~~~~
