@@ -9,6 +9,9 @@ Public API
 WhiteningTransform
     Periodic-aware per-condition whitening preprocessor implementing the
     :class:`eryn.flows.DataTransform` ABC.
+MultimodalWhiteningTransform
+    One :class:`WhiteningTransform` map per mode of each condition, for
+    multimodal samples.
 
 Internal helpers (public for testing / direct use)
 ---------------------------------------------------
@@ -22,10 +25,12 @@ import numpy as np
 import torch
 from zuko.transforms import AffineTransform, ComposeTransform
 
+from eryn.flows.modes import ModeTable
 from eryn.flows.transforms import DataTransform
 
 __all__ = [
     "WhiteningTransform",
+    "MultimodalWhiteningTransform",
     "LogTransform",
     "CircularShiftTransform",
     "LinearMatrixTransform",
@@ -911,3 +916,247 @@ class WhiteningTransform(DataTransform):
             periodic_transforms.append(PartialTransform(circular_shift, dimensions=[i]))
 
         return ComposeTransform(periodic_transforms)
+
+
+class MultimodalWhiteningTransform(DataTransform):
+    """Whitening of multimodal samples: every mode of a condition gets its own map.
+
+    One mean and one covariance per condition (:class:`WhiteningTransform`)
+    describe a multimodal cloud badly: the modes land in the latent space as
+    thin, far-apart slivers that a flow cannot model.  Here :meth:`fit` first
+    finds the modes of each condition (:class:`eryn.flows.modes.ModeTable`:
+    the cells left by the empty gaps of each column) and then fits one
+    :class:`WhiteningTransform` map per mode, so that every mode is centred
+    and has unit covariance in the latent space.
+
+    The transform is piecewise: a point is mapped with the map of the mode
+    whose cell it lies in (:meth:`mode_of`).  A flow built on it is a mixture
+    over the modes of one network density (see
+    :meth:`eryn.flows.torch.flows.ZukoFlow.log_prob`), with the weights
+    :meth:`log_weights`.
+
+    Parameters
+    ----------
+    ndim : int
+        Number of input dimensions.
+    periodic : dict of {int: (float, float)}, optional
+        As in :class:`WhiteningTransform`.
+    trim : float, optional
+        A gap in a column separates two modes when it is wider than ``trim``
+        times the spread of the wider clump next to it.  Rows farther than
+        ``trim`` robust standard deviations (``1.4826 * MAD``) from the median
+        of their mode, in any column, are left out of its map and weight.
+        Default ``5.0``.
+    min_rows : int, optional
+        Distinct rows a mode needs.  Default ``10 * ndim``.
+    min_side : int, optional
+        Distinct values a gap must leave on each side.  Default ``12``.
+    periodic_cut, periodic_in_cholesky
+        Handed to the :class:`WhiteningTransform` of every mode.
+
+    Notes
+    -----
+    Rows in a cell without a mode (too few rows there) have no map:
+    :meth:`forward` gives ``NaN`` for them and a flow gives them zero density.
+    If no cell of a condition holds ``min_rows`` rows, the condition has one
+    mode and is whitened exactly as by :class:`WhiteningTransform`.
+
+    As for :class:`WhiteningTransform` with ``shared=False``, every condition
+    must be present in the ``fit`` call that precedes its use.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> rng = np.random.default_rng(0)
+    >>> rows = np.concatenate([rng.standard_normal((500, 2)), rng.standard_normal((300, 2)) + [20.0, 0.0]])
+    >>> mwt = MultimodalWhiteningTransform(ndim=2)
+    >>> mwt.fit(rows)
+    >>> mwt.n_modes()
+    2
+    >>> mwt.mode_of(np.array([[0.0, 0.0], [20.0, 0.0]])).tolist()
+    [0, 1]
+    """
+
+    def __init__(
+        self,
+        ndim: int,
+        periodic: dict[int, tuple[float, float]] | None = None,
+        trim: float = 5.0,
+        min_rows: int | None = None,
+        min_side: int = 12,
+        periodic_cut: str = "antimode",
+        periodic_in_cholesky: bool = False,
+    ):
+        self.ndim = ndim
+        self.periodic = periodic or {}
+        self.trim = float(trim)
+        self.min_rows = min_rows
+        self.min_side = int(min_side)
+        self.periodic_cut = periodic_cut
+        self.periodic_in_cholesky = bool(periodic_in_cholesky)
+        self._new_maps()  # checks periodic_cut
+        self._tables: dict[int, ModeTable] | None = None
+        self._maps: dict[int, WhiteningTransform] | None = None
+
+    def _new_maps(self) -> WhiteningTransform:
+        """An unfitted :class:`WhiteningTransform` holding one map per mode."""
+        return WhiteningTransform(
+            self.ndim,
+            self.periodic,
+            shared=False,
+            periodic_cut=self.periodic_cut,
+            periodic_in_cholesky=self.periodic_in_cholesky,
+        )
+
+    def _table(self, condition: int) -> ModeTable:
+        if self._tables is None:
+            raise RuntimeError(
+                "MultimodalWhiteningTransform has not been fitted yet.  Call fit(samples) first."
+            )
+        if condition not in self._tables:
+            raise ValueError(
+                f"Condition {condition} not found in transforms.  "
+                f"Available conditions: {list(self._tables.keys())}"
+            )
+        return self._tables[condition]
+
+    # ------------------------------------------------------------------
+    # DataTransform ABC
+    # ------------------------------------------------------------------
+
+    @property
+    def is_fitted(self) -> bool:
+        """Whether :meth:`fit` has been called successfully."""
+        return self._tables is not None
+
+    def fit(self, samples: np.ndarray | dict[int, np.ndarray]) -> None:
+        """Find the modes of every condition and fit one whitening map per mode.
+
+        Parameters
+        ----------
+        samples : np.ndarray, shape (N, ndim) or dict of {int: np.ndarray}
+            Training samples; a plain array is condition ``0``.
+
+        Raises
+        ------
+        ValueError
+            If the samples of a condition hold non-finite values.  The previous
+            fit, if any, is kept.
+        """
+        if not isinstance(samples, dict):
+            samples = {0: samples}
+        tables, maps = {}, {}
+        for condition, rows in samples.items():
+            rows = np.asarray(rows, dtype=np.float64)
+            if not np.isfinite(rows).all():
+                raise ValueError(f"non-finite rows in condition {condition}")
+            table = ModeTable.fit(rows, self.periodic, self.trim, self.min_rows, self.min_side)
+            mode, kept = table.mode_of(rows), table.kept(rows)
+            maps[condition] = self._new_maps()
+            maps[condition].fit({m: rows[(mode == m) & kept] for m in range(table.n_modes)})
+            tables[condition] = table
+        self._tables, self._maps = tables, maps
+
+    def forward(self, x: np.ndarray, condition: int = 0) -> torch.Tensor:
+        """Map coords-space samples to latents, each row with the map of its own mode.
+
+        Returns
+        -------
+        z : torch.Tensor, shape (N, ndim), dtype float32
+            ``NaN`` in the rows whose cell has no mode.
+        """
+        x = np.asarray(x, dtype=np.float64)
+        maps, mode = self.maps(condition), self.mode_of(x, condition)
+        z = torch.full(x.shape, float("nan"), dtype=torch.float32)
+        for m in np.unique(mode[mode >= 0]):
+            rows = mode == m
+            z[torch.from_numpy(rows)] = maps.forward(x[rows], int(m))
+        return z
+
+    def inverse(self, z: torch.Tensor, condition: int = 0, mode=None) -> np.ndarray:
+        """Map latents back to coords space with the map of the given mode.
+
+        Parameters
+        ----------
+        z : torch.Tensor, shape (N, ndim)
+            Samples in flow (latent) space.
+        condition : int, optional
+            Condition id.  Default is ``0``.
+        mode : int or array of int, shape (N,)
+            The mode whose map inverts each row.  Required: a latent alone
+            does not say which mode it belongs to.
+
+        Returns
+        -------
+        x : np.ndarray, shape (N, ndim)
+            Samples in coords space.  A row may land outside the cell of its
+            mode; :meth:`mode_of` tells.
+
+        Raises
+        ------
+        ValueError
+            If ``mode`` is missing or is not a mode of ``condition``.
+        """
+        if mode is None:
+            raise ValueError(
+                "MultimodalWhiteningTransform.inverse needs the mode of every row: "
+                "inverse(z, condition, mode=...)."
+            )
+        z = torch.as_tensor(z, dtype=torch.float64)
+        maps, n_modes = self.maps(condition), self.n_modes(condition)
+        mode = np.broadcast_to(np.asarray(mode, dtype=np.int64), (z.shape[0],))
+        if ((mode < 0) | (mode >= n_modes)).any():
+            raise ValueError(f"mode must be in [0, {n_modes}) for condition {condition}; got {np.unique(mode)}.")
+        x = np.empty(tuple(z.shape), dtype=np.float64)
+        for m in np.unique(mode):
+            rows = mode == m
+            x[rows] = maps.inverse(z[torch.from_numpy(rows)], int(m))
+        return x
+
+    def log_abs_det_jacobian(self, x, z, condition: int = 0) -> torch.Tensor:
+        """Log absolute determinant of the Jacobian of :meth:`forward`, per row.
+
+        Returns
+        -------
+        log_det : torch.Tensor, shape (N,), dtype float64
+            That of the map of each row's own mode; ``NaN`` in the rows whose
+            cell has no mode.
+        """
+        x = np.asarray(x, dtype=np.float64)
+        z = torch.as_tensor(z, dtype=torch.float64)
+        maps, mode = self.maps(condition), self.mode_of(x, condition)
+        log_det = torch.full((x.shape[0],), float("nan"), dtype=torch.float64)
+        for m in np.unique(mode[mode >= 0]):
+            rows = torch.from_numpy(mode == m)
+            log_det[rows] = maps.log_abs_det_jacobian(x[mode == m], z[rows], int(m))
+        return log_det
+
+    # ------------------------------------------------------------------
+    # Modes
+    # ------------------------------------------------------------------
+
+    @property
+    def fit_summary(self) -> dict[int, dict]:
+        """``{condition: summary}`` of the last fit (see :class:`eryn.flows.modes.ModeTable`)."""
+        return {} if self._tables is None else {c: table.summary for c, table in self._tables.items()}
+
+    def n_modes(self, condition: int = 0) -> int:
+        """Number of modes of ``condition``."""
+        return self._table(condition).n_modes
+
+    def mode_of(self, x: np.ndarray, condition: int = 0) -> np.ndarray:
+        """Mode of each row of ``x``: ``(N,)`` integers, ``-1`` where the row's cell has no mode."""
+        return self._table(condition).mode_of(x)
+
+    def kept(self, x: np.ndarray, condition: int = 0) -> np.ndarray:
+        """Whether each row of ``x`` has a mode and lies in its core: the rows a flow is trained on."""
+        return self._table(condition).kept(x)
+
+    def log_weights(self, condition: int = 0) -> np.ndarray:
+        """``(n_modes,)`` log of each mode's share of the kept training rows."""
+        return self._table(condition).log_weights
+
+    def maps(self, condition: int = 0) -> WhiteningTransform:
+        """The whitening maps of ``condition``: a :class:`WhiteningTransform` whose conditions are the modes."""
+        self._table(condition)
+        return self._maps[condition]

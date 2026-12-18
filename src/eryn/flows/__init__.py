@@ -16,7 +16,8 @@ proposals:
 
 **Optional extra**
 
-The PyTorch backend (``ZukoFlow``, ``WhiteningTransform``) lives in the
+The PyTorch backend (``ZukoFlow``, ``WhiteningTransform``,
+``MultimodalWhiteningTransform``) lives in the
 ``eryn.flows.torch`` subpackage and requires the ``flow`` extra::
 
     pip install eryn[flow]
@@ -48,6 +49,7 @@ __all__ = [
     "get_flow_wrapper",
     "ZukoFlow",
     "WhiteningTransform",
+    "MultimodalWhiteningTransform",
     "TrainerError",
     "FlowSpec",
     "TrainerExecutor",
@@ -68,7 +70,7 @@ from .conditioning import ConditioningStrategy, OneHotLeafConditioning  # noqa: 
 # ZukoFlow/WhiteningTransform live in the optional torch subpackage; accessing
 # them without torch raises AttributeError (hasattr-safe), with the install
 # hint chained as cause.
-_TORCH_NAMES = {"ZukoFlow", "WhiteningTransform"}
+_TORCH_NAMES = {"ZukoFlow", "WhiteningTransform", "MultimodalWhiteningTransform"}
 
 # Executor names live in the torch-free eryn.flows.executors module.  They are
 # always importable (no optional backend), but resolved lazily for consistency.
@@ -147,6 +149,9 @@ def __getattr__(name: str):
             elif name == "WhiteningTransform":
                 from .torch.transforms import WhiteningTransform
                 return WhiteningTransform
+            elif name == "MultimodalWhiteningTransform":
+                from .torch.transforms import MultimodalWhiteningTransform
+                return MultimodalWhiteningTransform
         except ImportError as exc:
             raise AttributeError(
                 f"'{name}' requires the torch backend.  "

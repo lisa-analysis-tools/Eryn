@@ -8,6 +8,8 @@ This subpackage provides:
 
 - :class:`WhiteningTransform` — periodic-aware per-condition whitening
   preprocessor implementing the :class:`eryn.flows.DataTransform` ABC.
+- :class:`MultimodalWhiteningTransform` — one whitening map per mode of each
+  condition, for multimodal samples.
 - :class:`ZukoFlow` — conditional normalizing flow backed by the zuko library,
   implementing the full :class:`eryn.flows.base.Flow` ABC with coords-space
   densities and HDF5 serialisation.
@@ -15,10 +17,11 @@ This subpackage provides:
 from __future__ import annotations
 
 from .flows import BaseTorchFlow, ZukoFlow
-from .transforms import WhiteningTransform
+from .transforms import MultimodalWhiteningTransform, WhiteningTransform
 
 __all__ = [
     "BaseTorchFlow",
     "ZukoFlow",
     "WhiteningTransform",
+    "MultimodalWhiteningTransform",
 ]

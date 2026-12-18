@@ -19,6 +19,7 @@ EXPECTED_ALL = sorted([
     "get_flow_wrapper",
     "ZukoFlow",
     "WhiteningTransform",
+    "MultimodalWhiteningTransform",
     "TrainerError",
     "FlowSpec",
     "TrainerExecutor",
