@@ -1161,6 +1161,12 @@ class ZukoFlow(BaseTorchFlow):
 
         z = torch.cat(z_list, dim=0)  # (M, dims)
         ctx = torch.cat(ctx_list, dim=0) if ctx_list else None  # (M, context_dim) or None
+        if self._mode_aware and z.shape[0] == 0 and any(len(x_c) for x_c in samples_dict.values()):
+            raise ValueError(
+                "No training row is left: every row lies outside the modes of the data transform "
+                f"({type(self.data_transform).__name__}), which were found on other rows.  Have the transform "
+                "refit with the flow (refit_data_transform=True; refit_transform_every on an executor)."
+            )
 
         # ------------------------------------------------------------------
         # 4. NaN / Inf guard

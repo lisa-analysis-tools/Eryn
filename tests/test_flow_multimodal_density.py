@@ -144,3 +144,76 @@ def test_one_mode_gives_the_density_of_plain_whitening():
             flows[0].log_prob(x, context=0, base_scale=base_scale),
             flows[1].log_prob(x, context=0, base_scale=base_scale),
         )
+
+
+# ---------------------------------------------------------------------- modes separated in a periodic column
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["block", "cholesky"])
+def angle_toy(request):
+    """Two modes half a turn apart in the periodic column, one of them on the wrap."""
+    rng = np.random.default_rng(0)
+    rows = rng.standard_normal((3000, 3))
+    rows[:2000, 2] = (0.05 + 0.2 * rows[:2000, 2]) % TWO_PI
+    rows[2000:, 2] = (np.pi + 0.2 * rows[2000:, 2] + 0.1 * rows[2000:, 0]) % TWO_PI  # correlated with column 0
+    transform = MultimodalWhiteningTransform(ndim=3, periodic={2: (0.0, TWO_PI)}, periodic_in_cholesky=request.param)
+    torch.manual_seed(0)
+    flow = toy_flow(transform)
+    flow.fit(rows, n_epochs=50, batch_size=1024, seed=0)
+    return flow, transform, rows
+
+
+def test_modes_in_a_periodic_column(angle_toy):
+    flow, transform, rows = angle_toy
+    assert transform.n_modes(0) == 2
+    assert transform.fit_summary[0]["cuts"] == {2: 1}
+    mode = transform.mode_of(rows, 0)
+    assert (mode[:2000] == 0).all() and (mode[2000:] == 1).all()
+    # the mode on the wrap is one mode on both sides of it, and the density does not see the wrap
+    x = np.array([[0.2, -0.1, 0.02], [0.2, -0.1, TWO_PI - 0.02], [0.2, -0.1, 0.02 + TWO_PI], [0.2, -0.1, -0.02]])
+    np.testing.assert_array_equal(transform.mode_of(x, 0), 0)
+    logq = flow.log_prob(x, context=0)
+    np.testing.assert_allclose(logq[2], logq[0], atol=1e-4)
+    np.testing.assert_allclose(logq[3], logq[1], atol=1e-4)
+    assert abs(logq[1] - logq[0]) < 1.0  # continuous across the wrap, to the accuracy of a small flow
+
+
+@pytest.mark.parametrize("base_scale", [None, 16.0])
+def test_periodic_modes_integrate_to_one_minus_void_share(angle_toy, base_scale):
+    # with draws sixteen times wider a point can go round the circle and come back to its own mode: the wrapped
+    # images are then part of the density, mode by mode. Measured: the integral is 0.491 against a valid share
+    # of 0.492; without the sum over the images it is 0.355.
+    flow, transform, _ = angle_toy
+    torch.manual_seed(5)
+    ctx, condition = flow._resolve(0)
+    x, logq, modes = flow._sample_and_log_prob_modes(200000, ctx, condition, base_scale)
+    void = transform.mode_of(x, 0) != modes
+    np.testing.assert_array_equal(np.isnan(logq), void)
+    assert not np.isinf(logq).any()
+    assert ((x[:, 2] >= 0.0) & (x[:, 2] < TWO_PI)).all()
+    np.testing.assert_array_equal(logq[~void][:500], flow.log_prob(x[~void][:500], context=0, base_scale=base_scale))
+    if base_scale is not None:
+        assert 0.2 < void.mean() < 0.7  # the gate below is not trivial
+
+    rng = np.random.default_rng(6)
+    width = 1.5 * (1.0 if base_scale is None else base_scale)
+    y = np.column_stack([width * rng.standard_normal((400000, 2)), TWO_PI * rng.random(400000)])
+    log_p = -0.5 * (y[:, :2] ** 2).sum(axis=1) / width**2 - np.log(2 * np.pi * width**2) - np.log(TWO_PI)
+    integral = np.exp(flow.log_prob(y, context=0, base_scale=base_scale) - log_p).mean()
+    assert abs(integral - (1.0 - void.mean())) < 0.02
+
+
+# ---------------------------------------------------------------------- a transform that is not refitted
+
+
+def test_frozen_transform_with_no_row_left_says_why():
+    # the modes were found on other rows: nothing of the new cloud lies in them, and the fit must say so
+    flow, transform, rows = fitted_toy(n_epochs=2)
+    moved = rows + [0.0, 60.0, 0.0]
+    moved[:, 2] %= TWO_PI
+    assert not transform.kept(moved, 0).any()
+    with pytest.raises(ValueError, match="outside the modes.*refit"):
+        flow.fit(moved, n_epochs=1, batch_size=1024, seed=0, refit_data_transform=False)
+    # refitted with the flow, the same rows train
+    flow.fit(moved, n_epochs=1, batch_size=1024, seed=0, refit_data_transform=True)
+    assert transform.kept(moved, 0).sum() > 2900

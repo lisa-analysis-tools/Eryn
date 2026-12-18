@@ -20,12 +20,12 @@ def toy_rows(seed=0):
     return rows
 
 
-def toy_flow(transform, seed=0):
-    """An untrained small NSF on ``transform``, one condition."""
+def toy_flow(transform, seed=0, nleaves=1):
+    """An untrained small NSF on ``transform``, with ``nleaves`` conditions."""
     return ZukoFlow(
         dims=3,
         device="cpu",
-        conditioning=OneHotLeafConditioning(nleaves_max=1),
+        conditioning=OneHotLeafConditioning(nleaves_max=nleaves),
         data_transform=transform,
         seed=seed,
         flow_class="NSF",

@@ -964,6 +964,12 @@ class MultimodalWhiteningTransform(DataTransform):
     As for :class:`WhiteningTransform` with ``shared=False``, every condition
     must be present in the ``fit`` call that precedes its use.
 
+    The modes are those of the rows of the last :meth:`fit`.  A flow trains
+    only on the rows that lie in them, so while the chain still moves the
+    transform has to be refitted with the flow: with a trainer executor set
+    ``refit_transform_every`` (its default fits the transform once and keeps
+    it).
+
     Examples
     --------
     >>> import numpy as np

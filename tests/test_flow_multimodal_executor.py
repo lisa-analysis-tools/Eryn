@@ -10,10 +10,12 @@ torch = pytest.importorskip("torch")
 pytest.importorskip("zuko")
 
 from eryn.flows.executors import InlineExecutor, ProcessExecutor  # noqa: E402
-from eryn.flows.torch.transforms import MultimodalWhiteningTransform  # noqa: E402
+from eryn.flows.torch.transforms import MultimodalWhiteningTransform, WhiteningTransform  # noqa: E402
 from eryn.moves import ConditionalFlowMove  # noqa: E402
 
-from ._flow_multimodal_toy import TWO_PI, toy_flow  # noqa: E402
+from ._flow_multimodal_toy import TWO_PI, toy_flow, toy_rows  # noqa: E402
+
+PERIODIC = {2: (0.0, TWO_PI)}
 
 
 def _clump(centre, seed, n=3000):
@@ -94,3 +96,85 @@ def test_process_trainer_sends_the_modes_with_the_weights():
     finally:
         executor.shutdown()
     assert executor._process.exitcode == 0
+
+
+def _wait_for_version(executor, target, seconds=90.0):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        latest = executor.latest_weights()
+        if latest is not None and latest[0] >= target:
+            return latest
+        time.sleep(0.1)
+    raise AssertionError(f"the worker did not reach version {target}")
+
+
+def test_process_trainer_as_a_run_configures_it(tmp_path):
+    # a checkpoint file, diagnostics with corner plots, two sources, rows without a mode; then a resume
+    pytest.importorskip("h5py")
+    pytest.importorskip("corner")
+    pytest.importorskip("matplotlib")
+    save_path, diagnostics_dir = str(tmp_path / "flow_latest.h5"), str(tmp_path / "diagnostics")
+    kwargs = dict(
+        epochs_per_round=2, min_train_samples=50, refit_transform_every=1, seed=5,
+        save_path=save_path, diagnostics_dir=diagnostics_dir, plot_corner=True,
+    )
+    samples = {0: toy_rows(), 1: _clump(3.0, seed=4, n=600)}
+
+    def new_flow(transform_class=MultimodalWhiteningTransform, **transform_kwargs):
+        torch.manual_seed(0)
+        return toy_flow(transform_class(ndim=3, periodic=PERIODIC, **transform_kwargs), nleaves=2)
+
+    executor = ProcessExecutor(new_flow(min_rows=100), **kwargs)
+    try:
+        assert executor.submit(samples) is True
+        version, snapshot = _wait_for_version(executor, 1)
+    finally:
+        executor.shutdown()
+    assert executor._process.exitcode == 0
+    transform = snapshot["data_transform"]
+    assert (transform.n_modes(0), transform.n_modes(1)) == (2, 1)
+    assert transform.fit_summary[0]["no_mode"] == 40
+    assert (tmp_path / "flow_latest.h5").exists()
+    written = sorted(path.name for path in (tmp_path / "diagnostics").iterdir())
+    assert any("loss" in name for name in written), written
+    assert sum("corner" in name for name in written) == 2, written  # one per source: flow.sample worked
+
+    # a new run on the same folder starts from the checkpoint, modes included
+    flow = new_flow(min_rows=100)
+    assert not flow.data_transform.is_fitted
+    resumed = ProcessExecutor(flow, **kwargs)
+    try:
+        resumed_version, resumed_snapshot = resumed.latest_weights()
+        assert resumed_version == version
+        move = ConditionalFlowMove(flow, branch_name="x", executor=resumed, harvest_every=None)
+        move.active_condition = 0
+        new, factors = _propose(move, samples[0][[0, 1, 2100, 3000]])
+        assert isinstance(flow.data_transform, MultimodalWhiteningTransform)
+        assert flow.data_transform.n_modes(0) == 2
+        assert factors[3] == -np.inf or np.isnan(factors[3])  # a walker in the cell without a mode stays
+        assert not np.isposinf(factors).any()
+    finally:
+        resumed.shutdown()
+
+
+@pytest.mark.parametrize(
+    "written, configured",
+    [(WhiteningTransform, MultimodalWhiteningTransform), (MultimodalWhiteningTransform, WhiteningTransform)],
+)
+def test_resume_refuses_a_checkpoint_of_another_transform(tmp_path, written, configured):
+    # a snapshot carries its transform: loading it would silently replace the configured one for the whole run
+    pytest.importorskip("h5py")
+    save_path = str(tmp_path / "flow_latest.h5")
+    kwargs = dict(fit_kwargs=dict(n_epochs=2, batch_size=1024), min_train_samples=1, save_path=save_path)
+    torch.manual_seed(0)
+    first = InlineExecutor(toy_flow(written(ndim=3, periodic=PERIODIC)), **kwargs)
+    first.submit({0: _clump(0.0, seed=1, n=600)})
+    assert first.latest_weights() is not None
+
+    with pytest.raises(ValueError, match=f"{written.__name__}.*{configured.__name__}"):
+        InlineExecutor(toy_flow(configured(ndim=3, periodic=PERIODIC)), **kwargs)
+    with pytest.raises(ValueError, match=f"{written.__name__}.*{configured.__name__}"):
+        ProcessExecutor(toy_flow(configured(ndim=3, periodic=PERIODIC)), save_path=save_path, start=False)
+    # the same class resumes, and resume=False ignores the file
+    InlineExecutor(toy_flow(written(ndim=3, periodic=PERIODIC)), **kwargs)
+    InlineExecutor(toy_flow(configured(ndim=3, periodic=PERIODIC)), resume=False, **kwargs)

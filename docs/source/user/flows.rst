@@ -142,10 +142,28 @@ Two consequences are worth knowing when reading a run:
   makes it a mode.
 
 ``transform.fit_summary`` gives, per condition, the rows of each mode, the rows
-left out and the columns that were cut.  The modes are found again at every
-refit of the transform (``refit_transform_every`` of the executor), so they
-follow the chain.  Gradients (:meth:`~eryn.flows.ZukoFlow.log_prob_and_grad`,
-hence :class:`~eryn.moves.FlowNUTSMove`) are not available with this transform.
+left out and the columns that were cut.
+
+Things to set and to expect:
+
+- **Refit the transform with the flow.**  The modes are those of the rows of
+  the last fit, and the flow trains only on rows that lie in them.  Give the
+  executor ``refit_transform_every`` (``1`` refits at every round); its default
+  fits the transform once and keeps it, which loses the rows of a chain that
+  still moves.
+- **What counts as two modes.**  The gap between two clumps must be empty and
+  wider than ``trim`` times their spread.  With a few thousand rows, two
+  Gaussian clumps have to be more than about 12 widths apart, centre to
+  centre, for that; closer ones stay one mode.
+- **Cost.**  A proposal makes one network pass per mode of the condition
+  (measured on 11 parameters: 1.4 times a plain proposal with two modes, 2
+  times with four).  Fitting the transform takes about 0.1 s per condition on
+  6000 rows and 1.4 s on 200000.
+- **Restarting.**  A checkpoint written with another data transform is refused
+  at start (a checkpoint carries its transform, and would silently replace the
+  one you configured): start in a new folder, or pass ``resume=False``.
+- Gradients (:meth:`~eryn.flows.ZukoFlow.log_prob_and_grad`, hence
+  :class:`~eryn.moves.FlowNUTSMove`) are not available with this transform.
 
 Examples
 --------

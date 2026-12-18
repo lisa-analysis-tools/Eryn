@@ -431,8 +431,11 @@ def _load_resume(save_path, resume: bool, into):
     ------
     ValueError
         If the file is there but cannot be installed, e.g. because the flow
-        architecture changed.  Starting fresh instead would silently overwrite
-        the checkpoint with the next fit.
+        architecture changed, or because its data transform is of another class
+        than the flow's.  Starting fresh instead would silently overwrite the
+        checkpoint with the next fit; installing a snapshot with another
+        transform would silently replace the configured one for the whole run
+        (a snapshot carries its transform).
     """
     if not resume or save_path is None:
         return None
@@ -440,6 +443,10 @@ def _load_resume(save_path, resume: bool, into):
         checkpoint = _diagnostics.load_checkpoint(type(into), save_path)
         if checkpoint is None:
             return None
+        saved = type(checkpoint[2]["data_transform"]).__name__
+        configured = type(into.data_transform).__name__
+        if saved != configured:
+            raise TypeError(f"the checkpoint's data transform is a {saved}, the flow's is a {configured}")
         into.set_weights(checkpoint[2])
     except Exception as exc:
         raise ValueError(
