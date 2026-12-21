@@ -101,8 +101,9 @@ class ModeTable:
         log_weights (np.ndarray): ``(n_modes,)`` log of each mode's share of the kept rows.
         summary (dict): What the fit found: ``rows`` (all rows), ``modes`` (kept rows per mode), ``far`` (rows
             of each mode's cell outside its core), ``no_mode`` (rows in a cell without a mode), ``cuts``
-            (``{column: number of cuts}``, cut columns only), ``fallback`` (no cell held enough rows: one mode,
-            no cuts).
+            (``{column: number of cuts}`` in use, cut columns only), ``fallback`` (no cell held enough rows: one
+            mode, no cuts in use), ``cuts_found`` (as ``cuts``, for the cuts the gap rule found: the same
+            unless ``fallback``, where it tells "no gap" from "gaps, but cells still too small").
     """
 
     def __init__(self, ndim, periodic, origins, cuts, cells, centres, radii, log_weights, summary):
@@ -161,6 +162,7 @@ class ModeTable:
             else:
                 c = gap_cuts(rows[:, d], None, trim, min_side, max_gap_rows)[1]
             cuts.append(c)
+        cuts_found = {d: len(c) for d, c in enumerate(cuts) if len(c)}
         table = cls(ndim, periodic, origins, cuts, None, None, None, None, None)
 
         u = table._fold(rows)
@@ -183,7 +185,10 @@ class ModeTable:
             table.cells = np.zeros((1, ndim), dtype=np.int64)
             table.centres, table.radii = np.median(u, axis=0)[None], np.full((1, ndim), np.inf)
             table.log_weights = np.zeros(1)
-            table.summary = {"rows": n, "modes": [n], "far": [0], "no_mode": 0, "cuts": {}, "fallback": True}
+            table.summary = {
+                "rows": n, "modes": [n], "far": [0], "no_mode": 0, "cuts": {}, "fallback": True,
+                "cuts_found": cuts_found,
+            }
             return table
 
         found.sort(key=lambda mode: -mode[0])  # stable: equal sizes keep the order of their cells
@@ -198,8 +203,9 @@ class ModeTable:
             "modes": kept.tolist(),
             "far": far,
             "no_mode": int(n - kept.sum() - sum(far)),
-            "cuts": {d: len(c) for d, c in enumerate(cuts) if len(c)},
+            "cuts": dict(cuts_found),
             "fallback": False,
+            "cuts_found": cuts_found,
         }
         return table
 

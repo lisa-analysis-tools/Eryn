@@ -263,3 +263,24 @@ def test_modes_does_not_import_torch():
 
     code = "import sys, eryn.flows.modes; sys.exit(int('torch' in sys.modules))"
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
+def test_fallback_keeps_the_cuts_it_found():
+    # two clumps of 60 rows: a cut is found but no cell holds min_rows, so there is one mode on all rows.
+    # The summary must still say that a cut was found: "no cuts" and "cuts, cells too small" read differently.
+    rng = np.random.default_rng(0)
+    rows = rng.standard_normal((120, 3))
+    rows[:60, 1] += 30.0
+    table = ModeTable.fit(rows, min_rows=100)
+    assert table.n_modes == 1
+    assert table.summary["fallback"] is True
+    assert table.summary["cuts"] == {}  # none in use
+    assert table.summary["cuts_found"] == {1: 1}
+
+    one_clump = ModeTable.fit(rng.standard_normal((120, 3)), min_rows=100)
+    assert one_clump.summary["fallback"] is False
+    assert one_clump.summary["cuts_found"] == {} == one_clump.summary["cuts"]
+
+    two_modes = ModeTable.fit(rows, min_rows=50)
+    assert two_modes.n_modes == 2
+    assert two_modes.summary["cuts_found"] == {1: 1} == two_modes.summary["cuts"]
