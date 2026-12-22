@@ -178,3 +178,44 @@ def test_resume_refuses_a_checkpoint_of_another_transform(tmp_path, written, con
     # the same class resumes, and resume=False ignores the file
     InlineExecutor(toy_flow(written(ndim=3, periodic=PERIODIC)), **kwargs)
     InlineExecutor(toy_flow(configured(ndim=3, periodic=PERIODIC)), resume=False, **kwargs)
+
+
+def _same_weights(a, b):
+    return a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
+
+
+def test_process_restart_on_a_resumed_run_drops_the_network_of_the_checkpoint(tmp_path):
+    # with no learning rate a round ships what it started from: the checkpoint's network, or a new one
+    pytest.importorskip("h5py")
+    kwargs = dict(
+        epochs_per_round=2, min_train_samples=50, refit_transform_every=1, seed=5,
+        save_path=str(tmp_path / "flow_latest.h5"),
+    )
+    samples = {0: toy_rows()}
+
+    def new_flow():
+        return toy_flow(MultimodalWhiteningTransform(ndim=3, periodic=PERIODIC))
+
+    as_constructed = new_flow().get_weights()
+    first = ProcessExecutor(new_flow(), **kwargs)
+    try:
+        assert first.submit(samples) is True
+        _, trained = _wait_for_version(first, 1)
+    finally:
+        first.shutdown()
+    assert not _same_weights(trained["net"], as_constructed)
+
+    for restart, expected in ((None, trained["net"]), (1, as_constructed)):
+        flow = new_flow()
+        resumed = ProcessExecutor(flow, restart_network_every=restart, fit_kwargs=dict(lr=0.0), **kwargs)
+        try:
+            resumed_version, _ = resumed.latest_weights()
+            assert resumed.submit(samples) is True
+            _, snapshot = _wait_for_version(resumed, resumed_version + 1)
+        finally:
+            resumed.shutdown()
+        assert resumed._process.exitcode == 0
+        assert _same_weights(snapshot["net"], expected), f"restart_network_every={restart}"
+        flow.set_weights(snapshot)  # the transform of the round comes with it and the pair works
+        assert flow.data_transform.n_modes(0) >= 2
+        assert np.isfinite(flow.log_prob(samples[0][[0, 1, 2100, 2101]], context=0)).all()

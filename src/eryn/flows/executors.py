@@ -201,9 +201,37 @@ class FlowSpec:
             ``initial_weights`` loaded.  Equivalent to the snapshotted flow
             (same config + weights → same densities).
         """
+        return self.build_with_new_weights()[0]
+
+    def build_with_new_weights(self):
+        """As :meth:`build`, and the network weights the flow was constructed with.
+
+        An executor asked to restart the network (``restart_network_every``)
+        loads these weights again.  ``initial_weights`` would not do: they are
+        trained ones when the flow was trained before it was handed over or
+        was resumed from a checkpoint.  They are taken here, from the one
+        construction there is anyway, because constructing a flow may seed the
+        global random generators (:class:`~eryn.flows.ZukoFlow` seeds torch):
+        constructing another one at each restart would make the draws of a
+        sampler in the same process repeat.
+
+        Returns
+        -------
+        flow : eryn.flows.base.Flow
+            What :meth:`build` returns.
+        new_weights : dict
+            A copy of ``flow.get_weights()`` taken before ``initial_weights``
+            were loaded.
+        """
         flow = self.flow_class(**self.config)
+        new_weights = copy.deepcopy(flow.get_weights())
         flow.set_weights(self.initial_weights)
-        return flow
+        return flow, new_weights
+
+
+def _restart_now(restart_network_every, next_round: int) -> bool:
+    """Whether round ``next_round`` (counted from 1) starts from the network as constructed."""
+    return restart_network_every is not None and next_round % restart_network_every == 0
 
 
 def _positive_int_or_none(name: str, value, allow_none: bool) -> None:
@@ -218,7 +246,8 @@ def _positive_int_or_none(name: str, value, allow_none: bool) -> None:
 def _validate_tuned(changes: dict) -> None:
     """Value checks shared by the executors' ``tune`` (names are checked against ``TUNABLE``)."""
     for name, allow_none in (
-        ("max_buffer_samples", True), ("refit_transform_every", True), ("train_every", False),
+        ("max_buffer_samples", True), ("refit_transform_every", True), ("restart_network_every", True),
+        ("train_every", False),
         ("min_train_samples", False), ("epochs_per_round", False), ("save_every", False),
         ("diagnostics_every", False),
     ):
@@ -552,6 +581,17 @@ class InlineExecutor(TrainerExecutor):
         ALSO re-fitted on every ``K``-th completed training round (rounds are
         counted from 1, so ``K=2`` re-fits on rounds 2, 4, ...).  Re-fitting
         changes the latent space, so it shifts :attr:`latest_val_nll`.
+    restart_network_every : int or None, optional
+        ``None`` (the default): each round goes on from the weights of the
+        round before.  An integer ``K``: every ``K``-th round (counted from 1,
+        so ``1`` is every round) starts from the network as it was constructed
+        instead, and what earlier rounds learned is dropped.  The data
+        transform and the buffer are kept.  For training rows that are
+        correlated snapshots of a few walkers: weights carried over many rounds
+        end up fitting those tracks rather than the distribution, and the early
+        stopping inside a round cannot undo what earlier rounds did.  A round
+        that starts anew needs more epochs to get anywhere, so give it enough
+        (``n_epochs`` and ``patience`` in ``fit_kwargs``).
     min_train_samples : int, optional
         Minimum total buffered samples (summed over conditions) required before
         a fit runs.  Default is ``1``.  Training is always additionally guarded
@@ -615,6 +655,7 @@ class InlineExecutor(TrainerExecutor):
         min_train_samples: int = 1,
         max_buffer_samples: int = 20_000,
         refit_transform_every: int | None = None,
+        restart_network_every: int | None = None,
         seed=None,
         save_path: str | None = None,
         save_every: int = 1,
@@ -624,7 +665,9 @@ class InlineExecutor(TrainerExecutor):
         corner_max_samples: int = 5000,
         resume: bool = True,
     ):
-        self._flow = FlowSpec.from_flow(flow).build()
+        _positive_int_or_none("restart_network_every", restart_network_every, True)
+        self._restart_network_every = restart_network_every
+        self._flow, self._new_weights = FlowSpec.from_flow(flow).build_with_new_weights()
         self._fit_kwargs = dict(fit_kwargs) if fit_kwargs else {}
         # refit_data_transform and verbose are controlled by the executor (the
         # transform is frozen; verbosity is forced off).  Reject them in
@@ -703,7 +746,10 @@ class InlineExecutor(TrainerExecutor):
             total -= len(removed)
 
     TUNABLE = frozenset(
-        {"max_buffer_samples", "train_every", "min_train_samples", "refit_transform_every", "fit_kwargs"}
+        {
+            "max_buffer_samples", "train_every", "min_train_samples", "refit_transform_every",
+            "restart_network_every", "fit_kwargs",
+        }
     )
 
     def tune(self, **changes) -> None:
@@ -799,6 +845,8 @@ class InlineExecutor(TrainerExecutor):
             )
             train_data = self._assemble()
             try:
+                if _restart_now(self._restart_network_every, next_round):
+                    self._flow.set_weights(copy.deepcopy(self._new_weights))
                 history = self._flow.fit(
                     train_data,
                     refit_data_transform=do_refit,
@@ -978,6 +1026,10 @@ class WorkerConfig:
         transform once on the first training round and freezes it; an integer
         ``K`` re-fits it every ``K``-th round.  Mirrors
         :class:`InlineExecutor`'s knob of the same name.
+    restart_network_every : int or None, optional
+        ``None`` (the default) carries the weights from round to round; an
+        integer ``K`` starts every ``K``-th round from the network as
+        constructed.  See :class:`InlineExecutor`.
     save_path : str or None, optional
         HDF5 checkpoint path for the latest fit, written atomically by the
         worker every ``save_every``-th version.  Default is ``None``.
@@ -1007,6 +1059,7 @@ class WorkerConfig:
     seed: int = 1234
     fit_kwargs: dict = field(default_factory=dict)
     refit_transform_every: int | None = None
+    restart_network_every: int | None = None
     save_path: str | None = None
     save_every: int = 1
     diagnostics_dir: str | None = None
@@ -1072,7 +1125,7 @@ def _trainer_worker(spec, cfg, sample_q, weights_q, stop_event, control_q=None):
 
             matplotlib.use("Agg")
 
-        flow = spec.build()
+        flow, new_weights = spec.build_with_new_weights()
 
         # Per-condition ring buffers: condition id -> deque of (N_i, dims) arrays.
         # Same trim semantics as InlineExecutor — drop oldest arrays but always
@@ -1167,6 +1220,8 @@ def _trainer_worker(spec, cfg, sample_q, weights_q, stop_event, control_q=None):
                 and next_round % cfg.refit_transform_every == 0
             )
             train_data = _assemble()
+            if _restart_now(cfg.restart_network_every, next_round):
+                flow.set_weights(copy.deepcopy(new_weights))
             history = flow.fit(
                 train_data,
                 n_epochs=cfg.epochs_per_round,
@@ -1352,6 +1407,14 @@ class ProcessExecutor(TrainerExecutor):
     refit_transform_every : int or None, optional
         Drift valve for the data transform: ``None`` (default) fits it once and
         freezes it; an integer ``K`` re-fits it every ``K``-th worker round.
+    restart_network_every : int or None, optional
+        ``None`` (default): each round goes on from the weights of the round
+        before.  An integer ``K``: every ``K``-th worker round (``1``: every
+        round) starts from the network as constructed instead; the data
+        transform and the buffer are kept.  For training rows that are
+        correlated snapshots of a few walkers, where weights carried over many
+        rounds end up fitting those tracks (see :class:`InlineExecutor`).  A
+        round that starts anew needs more of ``epochs_per_round``.
     max_pending_batches : int, optional
         ``maxsize`` of the sample queue.  Backpressure: once this many batches
         are queued, :meth:`submit` applies ``drop_policy``.  Default is ``4``.
@@ -1422,6 +1485,7 @@ class ProcessExecutor(TrainerExecutor):
         max_buffer_samples: int | None = 20_000,
         train_every: int = 1,
         refit_transform_every: int | None = None,
+        restart_network_every: int | None = None,
         max_pending_batches: int = 4,
         drop_policy: str = "oldest",
         torch_num_threads: int = 2,
@@ -1449,6 +1513,7 @@ class ProcessExecutor(TrainerExecutor):
             raise ValueError(
                 f"drop_policy must be 'oldest' or 'newest', got {drop_policy!r}."
             )
+        _positive_int_or_none("restart_network_every", restart_network_every, True)
 
         # Fail-fast in the parent (missing corner/matplotlib, plot_corner
         # without diagnostics_dir) rather than deep inside the worker spawn;
@@ -1483,6 +1548,7 @@ class ProcessExecutor(TrainerExecutor):
                 if refit_transform_every is not None
                 else None
             ),
+            restart_network_every=restart_network_every,
             save_path=str(save_path) if save_path is not None else None,
             save_every=int(save_every),
             diagnostics_dir=(
@@ -1546,7 +1612,7 @@ class ProcessExecutor(TrainerExecutor):
 
     TUNABLE = frozenset({
         "max_buffer_samples", "train_every", "min_train_samples", "epochs_per_round", "refit_transform_every",
-        "fit_kwargs", "save_every", "diagnostics_every", "plot_corner",
+        "restart_network_every", "fit_kwargs", "save_every", "diagnostics_every", "plot_corner",
     })
 
     def tune(self, **changes) -> None:

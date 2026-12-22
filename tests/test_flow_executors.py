@@ -1288,3 +1288,196 @@ def test_worker_takes_tuning_with_the_next_batch():
         sample_q.put(None)
         worker.join(timeout=10.0)
     assert not worker.is_alive()
+
+
+# ===========================================================================
+# restart_network_every: rounds that start from the network as constructed
+# ===========================================================================
+
+
+class _WarmFlow(FakeFlow):
+    """FakeFlow whose weights count the fits behind them: a fit adds one, a newly constructed flow has none."""
+
+    rounds = 0
+
+    def fit(self, samples, **kwargs):
+        self.rounds += 1
+        return super().fit(samples, **kwargs)
+
+    def get_weights(self):
+        return {"scale": np.array(self.scale, dtype=np.float64), "rounds": np.array(self.rounds)}
+
+    def set_weights(self, obj):
+        super().set_weights(obj)
+        self.rounds = int((obj["net"] if "net" in obj else obj)["rounds"])
+
+
+def _make_warm() -> _WarmFlow:
+    return _WarmFlow(dims=2, device="cpu", data_transform=_FittableTransform(True))
+
+
+def _fits_behind_each_version(ex, n_submits):
+    """One round per submit: how many fits the weights shipped by each round have been through."""
+    out = []
+    for _ in range(n_submits):
+        ex.submit({0: np.random.randn(20, 2)})
+        out.append(int(ex.latest_weights()[1]["net"]["rounds"]))
+    return out
+
+
+def test_inline_carries_the_weights_from_round_to_round_by_default():
+    ex = InlineExecutor(_make_warm(), min_train_samples=0)
+    assert _fits_behind_each_version(ex, 4) == [1, 2, 3, 4]
+
+
+def test_inline_restart_network_every_starts_those_rounds_from_a_new_network():
+    """Rounds are counted from 1: with 2, rounds 2 and 4 start from the network as constructed."""
+    ex = InlineExecutor(_make_warm(), min_train_samples=0, restart_network_every=2)
+    assert _fits_behind_each_version(ex, 5) == [1, 1, 2, 1, 2]
+
+
+def test_inline_restart_network_every_one_restarts_every_round():
+    ex = InlineExecutor(_make_warm(), min_train_samples=0, restart_network_every=1)
+    assert _fits_behind_each_version(ex, 3) == [1, 1, 1]
+
+
+def test_restart_does_not_go_back_to_the_weights_the_flow_came_with():
+    """A flow trained before it was handed over (or a checkpoint): the restart drops that training too."""
+    flow = _make_warm()
+    flow.rounds = 7
+    ex = InlineExecutor(flow, min_train_samples=0, restart_network_every=2)
+    assert _fits_behind_each_version(ex, 3) == [8, 1, 2]
+
+
+def test_flowspec_build_with_new_weights_also_returns_the_weights_as_constructed():
+    flow = _make_warm()
+    flow.rounds = 4
+    built, new_weights = FlowSpec.from_flow(flow).build_with_new_weights()
+    assert built.rounds == 4
+    assert int(new_weights["rounds"]) == 0
+
+
+def test_inline_tune_turns_the_restart_on_and_off():
+    ex = InlineExecutor(_make_warm(), min_train_samples=0)
+    assert _fits_behind_each_version(ex, 2) == [1, 2]
+    ex.tune(restart_network_every=1)
+    assert _fits_behind_each_version(ex, 2) == [1, 1]
+    ex.tune(restart_network_every=None)
+    assert _fits_behind_each_version(ex, 2) == [2, 3]
+
+
+@pytest.mark.parametrize("value", [0, -1, 1.5, True])
+def test_restart_network_every_must_be_a_positive_integer_or_none(value):
+    with pytest.raises(ValueError, match="positive integer"):
+        InlineExecutor(_make_fake(), restart_network_every=value)
+    with pytest.raises(ValueError, match="positive integer"):
+        ProcessExecutor(_make_fake(), restart_network_every=value, start=False)
+    ex = InlineExecutor(_make_fake())
+    with pytest.raises(ValueError, match="positive integer"):
+        ex.tune(restart_network_every=value)
+
+
+def test_process_takes_restart_network_every_and_tunes_it():
+    ex = ProcessExecutor(_make_fake(), restart_network_every=3, start=False)
+    try:
+        assert ex._cfg.restart_network_every == 3
+        ex.tune(restart_network_every=None)
+        assert ex._cfg.restart_network_every is None
+    finally:
+        ex.shutdown()
+
+
+def test_worker_restarts_the_network_on_the_rounds_asked_for():
+    """The worker loop itself (in a thread, on plain queues), with the setting changed mid-run."""
+    import queue as _queue
+    import threading
+
+    from eryn.flows.executors import FlowSpec as _FlowSpec, WorkerConfig, _trainer_worker
+
+    spec = _FlowSpec.from_flow(_make_warm())
+    cfg = WorkerConfig(epochs_per_round=1, min_train_samples=1, restart_network_every=2)
+    sample_q, weights_q, control_q, stop = _queue.Queue(), _queue.Queue(), _queue.Queue(), threading.Event()
+    worker = threading.Thread(target=_trainer_worker, args=(spec, cfg, sample_q, weights_q, stop, control_q))
+    worker.start()
+    fits = []
+
+    def feed(n_batches):
+        """One batch at a time, each seen by the worker before the next (no coalescing)."""
+        for _ in range(n_batches):
+            sample_q.put({0: np.random.randn(20, 2)})
+            deadline = time.time() + 10.0
+            while not sample_q.empty() and time.time() < deadline:
+                time.sleep(0.01)
+            time.sleep(0.2)
+            while not weights_q.empty():
+                msg = weights_q.get()
+                assert msg[0] == "weights", msg
+                fits.append(int(msg[2]["net"]["rounds"]))
+
+    try:
+        feed(5)
+        assert fits == [1, 1, 2, 1, 2]  # rounds 2 and 4 start from a new network
+
+        control_q.put({"restart_network_every": None})
+        feed(2)
+        assert fits[5:] == [3, 4]  # the weights are carried again
+
+        control_q.put({"restart_network_every": 1})
+        feed(2)
+        assert fits[7:] == [1, 1]
+    finally:
+        sample_q.put(None)
+        worker.join(timeout=10.0)
+    assert not worker.is_alive()
+
+
+def _same_weights(a, b) -> bool:
+    import torch
+
+    return a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
+
+
+def _inline_with_recorded_fit_entries(flow, **kwargs):
+    """An InlineExecutor on a real flow, and the list its fits append their starting weights to."""
+    ex = InlineExecutor(flow, fit_kwargs=dict(n_epochs=2), min_train_samples=1, **kwargs)
+    at_entry, real_fit = [], ex._flow.fit
+
+    def recording_fit(*args, **fit_kwargs):
+        at_entry.append(ex._flow.get_weights())
+        return real_fit(*args, **fit_kwargs)
+
+    ex._flow.fit = recording_fit
+    return ex, at_entry
+
+
+def test_inline_restart_with_a_real_flow_starts_from_the_network_as_constructed_and_keeps_the_transform():
+    torch = pytest.importorskip("torch")
+    ex, at_entry = _inline_with_recorded_fit_entries(_make_zuko_flow_unfitted(seed=0), restart_network_every=2)
+    rng = np.random.default_rng(5)
+    shipped, matrices = [], []
+    for _ in range(3):
+        ex.submit({0: rng.standard_normal((80, 3)) * 2.0})
+        _, snapshot = ex.latest_weights()
+        shipped.append(snapshot["net"])
+        matrices.append(_shared_whitening_matrix(snapshot["data_transform"]))
+
+    assert not _same_weights(shipped[0], at_entry[0])  # round 1 trained away from the network as constructed
+    assert _same_weights(at_entry[1], at_entry[0])  # round 2 starts from it again
+    assert _same_weights(at_entry[2], shipped[1])  # round 3 carries on from round 2
+    # the fitted transform is not part of the restart (here: fitted once and frozen)
+    assert torch.allclose(matrices[0], matrices[1]) and torch.allclose(matrices[1], matrices[2])
+
+
+def test_inline_restart_does_not_seed_torch_again():
+    """Building a flow seeds torch.  A restart inside a sampler's process must not: its draws would repeat."""
+    torch = pytest.importorskip("torch")
+
+    def drawn_after_a_restart_round(n_drawn_before):
+        ex = InlineExecutor(_make_zuko_flow_unfitted(seed=0), fit_kwargs=dict(n_epochs=2), min_train_samples=1,
+                            restart_network_every=1)
+        torch.rand(n_drawn_before)  # what the sampler drew since the flow was built
+        ex.submit({0: np.random.default_rng(6).standard_normal((80, 3))})
+        return torch.rand(4)
+
+    # seeded again by the restart, torch would be in the same state whatever was drawn before it
+    assert not torch.equal(drawn_after_a_restart_round(10), drawn_after_a_restart_round(20))

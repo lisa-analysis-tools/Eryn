@@ -99,6 +99,26 @@ a restart sees only what was harvested since: ``min_train_samples`` sets how
 many samples that is.  Pass ``resume=False`` to ignore the file and start from
 the given flow.
 
+**Training rounds that start anew** — by default each round goes on from the
+weights of the round before.  The harvested rows are correlated snapshots of a
+few walkers, and over many rounds a large network learns those tracks instead
+of the distribution: its density is high on the rows it has seen and low where
+the walkers are now, and the move stops being accepted.  The early stopping
+inside a round cannot undo what earlier rounds did.  The sign is in the
+diagnostics: the best epoch of every round is the first, and the validation
+loss stays above what a unit Gaussian gives in the latent space
+(``0.5 * ndim * (1 + log(2 * pi))``).  ``restart_network_every=K`` makes every
+``K``-th round (``1``: every round) start from the network as it was
+constructed; the data transform and the buffer are kept::
+
+    ex = ProcessExecutor(flow, restart_network_every=1, epochs_per_round=150,
+                         fit_kwargs=dict(patience=30, val_split="temporal"))
+
+A round that starts anew has to learn everything in that round, so give it
+enough epochs, with ``patience`` to stop it; it costs a full training per
+round.  The setting can be changed during a run with
+``executor.tune(restart_network_every=...)``.
+
 Multimodal posteriors
 ---------------------
 
