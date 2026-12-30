@@ -1,5 +1,5 @@
 corner
 tqdm
-matplotib
+matplotlib
 numpy
 scipy

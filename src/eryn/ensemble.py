@@ -159,19 +159,10 @@ class EnsembleSampler(object):
             branch, chosen with equal probability (recommended with several branches).
             Any other str raises ``ValueError``. Giving ``rj_moves`` (anything but
             ``None``) requires ``moves``. Default ``None``.
-        dr_moves (bool or Move, optional): Delayed rejection for the default RJ move built
-            from ``rj_moves=True`` or a str (passed as its ``dr`` argument; ignored for
-            user-supplied RJ moves). ``True`` wraps a
-            :class:`~eryn.moves.DistributionGenerate` over the RJ move's generating
-            distribution (the priors) in
-            :class:`~eryn.moves.delayedrejection.DelayedRejection`; a move object is used as
-            the delayed-rejection proposal; ``None`` or ``False`` disables it. The wrapper
-            is built, but the delayed-rejection branch of
-            :meth:`~eryn.moves.ReversibleJumpMove.propose` is not implemented and raises
-            ``NotImplementedError`` on the first RJ proposal, so only ``None`` / ``False``
-            can run. Default ``None``.
-        dr_max_iter (int, optional): Maximum number of delayed-rejection iterations.
-            Default ``5``.
+        dr_moves (None or False, optional): Was meant for delayed rejection, which never
+            worked and is gone. Any other value raises ``NotImplementedError`` if the
+            sampler builds the reversible-jump move itself. Default ``None``.
+        dr_max_iter (int, optional): Not used. Default ``5``.
         args (list, optional): Extra positional arguments appended after the sampler's
             arguments in every ``log_like_fn`` call. Default ``None`` (none).
         kwargs (dict, optional): Extra keyword arguments for every ``log_like_fn`` call.
@@ -555,7 +546,6 @@ class EnsembleSampler(object):
                         nleaves_max=self.nleaves_max,
                         nleaves_min=self.nleaves_min,
                         dr=dr_moves,
-                        dr_max_iter=dr_max_iter,
                         tune=False,
                         temperature_control=self.temperature_control,
                         gibbs_sampling_setup=gibbs_sampling_setup,
@@ -573,7 +563,6 @@ class EnsembleSampler(object):
                         nleaves_max=self.nleaves_max,
                         nleaves_min=self.nleaves_min,
                         dr=dr_moves,
-                        dr_max_iter=dr_max_iter,
                         tune=False,
                         temperature_control=self.temperature_control,
                         gibbs_sampling_setup=gibbs_sampling_setup,
@@ -596,7 +585,6 @@ class EnsembleSampler(object):
                             nleaves_max=self.nleaves_max,
                             nleaves_min=self.nleaves_min,
                             dr=dr_moves,
-                            dr_max_iter=dr_max_iter,
                             tune=False,
                             temperature_control=self.temperature_control,
                             gibbs_sampling_setup=gibbs_sampling_setup,

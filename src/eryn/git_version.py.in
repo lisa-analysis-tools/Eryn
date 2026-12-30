@@ -1,7 +1,0 @@
-"""Metadata deduced from git at build time."""
-
-id: str
-short_id: str
-
-id = "@ERYN_GIT_COMMIT_ID@"
-short_id = "@ERYN_GIT_COMMIT_SHORT_ID@"

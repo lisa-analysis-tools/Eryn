@@ -20,18 +20,6 @@ Open questions
 
 A list for developers. Each entry says where it is, what is known, what would settle it, and since when it is open. When you add a TODO to the code, add it here too, and name this page in the comment. When one is settled, remove both. Last reviewed: 30 December 2026.
 
-**Finish delayed rejection, or remove it?**
-``ReversibleJumpMove(dr=...)`` and ``EnsembleSampler(dr_moves=...)`` accept the option, and the first proposal then raises ``NotImplementedError`` (``moves/rj.py``, ``moves/delayedrejection.py``). Two things were left open: whether applying it to births only keeps detailed balance, and which proposal the second try should use.
-*To settle it:* the maintainer decides. If it stays, derive the acceptance ratio for births and deaths, and test it on a known posterior. *Open since 2022.*
-
-**Can these unused functions go?**
-Nothing in Eryn, lisatools, GBGPU, BBHx or the tutorials calls them: ``does_hdf5_support_longdouble`` (``backends/hdfbackend.py``), ``TemperatureControl.do_swaps_indexing`` (``moves/tempering.py``), ``State.copy_into_self`` and ``ParaState.copy_into_self`` (``state.py``; both fail), ``ParaBackend.get_log_posterior``, ``ParaState.get_log_posterior`` and ``ParaBackend.get_gelman_rubin_convergence_diagnostic`` (wrong or failing). The last three belong to the deprecated ``ParaEnsembleSampler`` and can go with it.
-*To settle it:* the maintainer decides. *Open since October 2026.*
-
-**Old files next to the package.**
-``CMakeLists.txt``, ``src/CMakeLists.txt``, ``src/eryn/CMakeLists.txt`` and ``src/eryn/git_version.py.in`` come from a template, and the build does not use them. ``requirements.txt`` has a misspelt name. ``dev_para.py``, ``examples/developing_*.py`` and ``examples/two_models_swap_test.py`` are trials from the development; the last one imports a move that does not exist.
-*To settle it:* the maintainer decides which of them go. *Open since December 2026.*
-
 **The page on group moves shows an old notebook.**
 ``docs/source/tutorial/Group_moves.ipynb`` is older than ``examples/eryn_group_moves.ipynb``, which explains why the friends of a leaf must not be chosen again at every step.
 *To settle it:* show the newer one, by copying it in ``docs/source/conf.py`` as for the first tutorial. *Open since December 2026.*
@@ -69,9 +57,7 @@ Known Issues
 
 Defects found while documenting the current code (a selection, not a complete list); most are also described in the docstrings of the objects named.
 
-* Delayed rejection (``EnsembleSampler(dr_moves=...)``, ``ReversibleJumpMove(dr=...)``) is not implemented: :meth:`eryn.moves.ReversibleJumpMove.propose` raises ``NotImplementedError`` when it is enabled.
 * :class:`eryn.ensemble.EnsembleSampler`: resuming an untempered run (default ``tempering_kwargs={}``) from an initialized backend raises ``AttributeError`` (a run started with ``tempering_kwargs=dict(ntemps=1)`` stores ``betas`` and resumes); a likelihood can return at most one blob column; a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
 * :meth:`eryn.backends.Backend.get_info` raises ``ValueError`` for tempered, reversible-jump or ``nsamplers > 1`` runs (it calls ``get_autocorr_time`` unguarded).
 * :class:`eryn.moves.ReversibleJumpMove`: the ``tune`` attribute shadows :meth:`eryn.moves.Move.tune`, so ``sample(tune=True)`` with reversible-jump moves raises ``TypeError``.
 * :class:`eryn.moves.CombineMove`: reading ``accepted`` raises ``AttributeError`` (LISA Analysis Tools relies on that through ``hasattr``; read the docstring before changing it); pass bare moves, not ``(move, weight)`` tuples.
-* :class:`eryn.backends.parabackend.ParaBackend`: ``get_gelman_rubin_convergence_diagnostic`` raises ``AttributeError``.

@@ -19,7 +19,7 @@ per tracked move with an ``acceptance_fraction`` dataset); datasets ``log_like``
 
 from __future__ import division, print_function
 
-__all__ = ["HDFBackend", "TempHDFBackend", "does_hdf5_support_longdouble"]
+__all__ = ["HDFBackend", "TempHDFBackend"]
 
 import logging
 import os
@@ -37,30 +37,6 @@ except ImportError:
     h5py = None
 
 logger = logging.getLogger(__name__)
-
-
-# Without a user in the family; see docs/source/general/todos.rst
-def does_hdf5_support_longdouble():
-    """Return ``True`` if ``h5py`` can write and read back ``np.longdouble`` data.
-
-    Leaves a temporary file behind.
-    """
-    if h5py is None:
-        return False
-    with NamedTemporaryFile(
-        prefix="emcee-temporary-hdf5", suffix=".hdf5", delete=False
-    ) as f:
-        f.close()
-
-        with h5py.File(f.name, "w") as hf:
-            g = hf.create_group("group")
-            g.create_dataset("data", data=np.ones(1, dtype=np.longdouble))
-            if g["data"].dtype != np.longdouble:
-                return False
-        with h5py.File(f.name, "r") as hf:
-            if hf["group"]["data"].dtype != np.longdouble:
-                return False
-    return True
 
 
 class HDFBackend(Backend):

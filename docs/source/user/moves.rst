@@ -140,19 +140,6 @@ Implemented Reversible Jump Moves
     :show-inheritance:
     :inherited-members:
 
-Delayed Rejection (not functional)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-:class:`~eryn.moves.delayedrejection.DelayedRejection` is built by
-:class:`~eryn.moves.ReversibleJumpMove` when ``dr`` is set (and by
-``EnsembleSampler(dr_moves=...)``), but the delayed-rejection branch of
-:meth:`~eryn.moves.ReversibleJumpMove.propose` raises ``NotImplementedError`` before it is
-used. It is not exported from :mod:`eryn.moves`.
-
-.. autoclass:: eryn.moves.delayedrejection.DelayedRejection
-    :members:
-    :show-inheritance:
-
 Multiple Try Moves
 ~~~~~~~~~~~~~~~~~~~~~~~
 
