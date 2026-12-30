@@ -210,7 +210,6 @@ class Move(object):
                     elif (
                         not isinstance(item[1], np.ndarray) and item[1] is not None
                     ) or (isinstance(item[1], np.ndarray) and item[1].ndim != 2):
-                        breakpoint()
                         raise ValueError(message_non_rj)
 
                     gibbs_sampling_setup_tmp.append(item)

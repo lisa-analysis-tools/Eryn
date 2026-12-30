@@ -1909,30 +1909,6 @@ class EnsembleSampler(object):
 
             blobs_out = None
 
-        if False:  # self.provide_supplemental:
-            # TODO: need to think about how to return information, we may need to add a function to do that
-            if branch_supps is not None:
-                for name_i, name in enumerate(branch_supps):
-                    if branch_supps[name] is not None:
-                        # TODO: better way to do this? limit to
-                        if "inds_keep" in branch_supps[name]:
-                            inds_back = branch_supps[name][:]["inds_keep"]
-                            inds_back2 = branch_supps_in[name]["inds_keep"]
-                        else:
-                            inds_back = inds_copy[name]
-                            inds_back2 = slice(None)
-                        try:
-                            branch_supps[name][inds_back] = {
-                                key: branch_supps_in_2[name_i][key][inds_back2]
-                                for key in branch_supps_in_2[name_i]
-                            }
-                        except ValueError:
-                            breakpoint()
-                            branch_supps[name][inds_back] = {
-                                key: branch_supps_in_2[name_i][key][inds_back2]
-                                for key in branch_supps_in_2[name_i]
-                            }
-
         if np.any(np.isnan(ll)):
             raise ValueError("The likelihood function is returning Nan.")
         
