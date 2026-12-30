@@ -91,7 +91,13 @@ class StretchMove(RedBlueMove):
 
         """
         # adjusts in place
-        if ndims_old == ndims_new:
+        if not isinstance(factors, np.ndarray):
+            # factors on the GPU
+            ndims_new = self.xp.asarray(ndims_new)
+        if np.all(ndims_old == ndims_new):
+            return
+        # one parameter in total: a walker moves it (z^0 = 1) or does not move at all
+        if np.all(ndims_old == 1):
             return
         logzz = factors / (ndims_old - 1.0)
         factors[:] = logzz * (ndims_new - 1.0)
