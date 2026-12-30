@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from eryn.ensemble import EnsembleSampler
-from eryn.moves import (DEMove, DESnookerMove, DistributionGenerate, GaussianMove, InfoMatrixMove,
+from eryn.moves import (CombineMove, DEMove, DESnookerMove, DistributionGenerate, GaussianMove, InfoMatrixMove,
                         PriorDraw, StretchMove)
 from eryn.priors import Normal, ProbDistContainer, UniformDistribution
 from eryn.state import State
@@ -33,6 +33,28 @@ def run(move, steps=4000, nleaves=1, betas=None, seed=3, width=12.0):
     sampler.run_mcmc(State({"m": start}), steps, burn=300)
     chain = sampler.get_chain()["m"]
     return chain[:, 0] if betas is None else chain
+
+
+class CombineCountsTest(unittest.TestCase):
+    """The moves of a combine may count their acceptances in different types."""
+
+    def combine(self, *accepted):
+        moves = [GaussianMove({"m": np.eye(ND)}) for _ in accepted]
+        for move, value in zip(moves, accepted):
+            move.propose = lambda model, state, value=value: (state, value)
+        return CombineMove(moves).propose(None, None)[1]
+
+    def test_booleans_and_floats_add_up(self):
+        flags, counts = np.array([[True, False]]), np.array([[0.5, 0.5]])
+        np.testing.assert_array_equal(self.combine(flags, counts), [[1.5, 0.5]])
+        np.testing.assert_array_equal(self.combine(counts, flags), [[1.5, 0.5]])
+
+    def test_booleans_alone_stay_booleans(self):
+        a, b = np.array([[True, False, False]]), np.array([[True, True, False]])
+        out = self.combine(a, b)
+        self.assertEqual(out.dtype, bool)
+        np.testing.assert_array_equal(out, [[True, True, False]])
+        np.testing.assert_array_equal(a, [[True, False, False]])
 
 
 class InvarianceTest(unittest.TestCase):
