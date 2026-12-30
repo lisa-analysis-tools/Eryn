@@ -1,5 +1,7 @@
 """Options of the sampler, its moves and its backends that used to fail."""
 
+import subprocess
+import sys
 import unittest
 import warnings
 from unittest import mock
@@ -109,6 +111,11 @@ class GaussianMoveTest(unittest.TestCase):
 
 
 class SmallThingsTest(unittest.TestCase):
+    def test_the_import_asks_for_latex_only_if_there_is_one(self):
+        code = ("import shutil, matplotlib, eryn.utils; "
+                "assert not matplotlib.rcParams['text.usetex'] or shutil.which('latex')")
+        subprocess.run([sys.executable, "-W", "ignore", "-c", code], check=True)
+
     def test_the_posterior_of_a_state_without_temperatures(self):
         priors = ProbDistContainer({i: UniformDistribution(-10.0, 10.0) for i in range(ND)})
         sampler = EnsembleSampler(NW, ND, log_like, priors, vectorize=True)

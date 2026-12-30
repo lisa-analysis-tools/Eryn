@@ -36,6 +36,10 @@ Nothing in Eryn, lisatools, GBGPU, BBHx or the tutorials calls them: ``does_hdf5
 ``docs/source/tutorial/Group_moves.ipynb`` is older than ``examples/eryn_group_moves.ipynb``, which explains why the friends of a leaf must not be chosen again at every step.
 *To settle it:* show the newer one, by copying it in ``docs/source/conf.py`` as for the first tutorial. *Open since December 2026.*
 
+**One tutorial does not run.**
+``examples/more_tutorials.ipynb`` uses the interface that ChainConsumer had before version 1.0, for three figures. It needs the package ``spectral`` from https://github.com/karnesis/spectral, which has to be installed from a clone. One cell says itself that it does not work.
+*To settle it:* use the present interface, as ``examples/eryn_group_moves.ipynb`` does, and repair or remove that cell. *Open since December 2026.*
+
 **Blobs that are Python objects, and more than one blob.**
 The sampler accepts one number per walker next to the log-likelihood (``EnsembleSampler.compute_log_like``). Objects raise an error.
 *To settle it:* store the blobs with their own shape, in both backends. *Open since 2021.*

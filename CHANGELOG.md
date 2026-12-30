@@ -64,6 +64,7 @@ it is not the first author of the package.
   a sampler, and `get_value(..., branch_names="name")` with a single name.
 - NumPy 2. (#42, `mcoughlin`)
 - Diagnostic plots without a LaTeX installation. (`asantini29`)
+- With `scienceplots` installed and no LaTeX, every matplotlib figure failed after `import eryn`.
 
 ### Known issues
 

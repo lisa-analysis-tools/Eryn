@@ -19,7 +19,8 @@ given, and calls :meth:`PlotContainer.produce_plots` every ``plot_iterations`` s
 
 Importing this module (which :mod:`eryn.utils` and :mod:`eryn.ensemble` do) imports
 corner, matplotlib, pandas and seaborn, applies the ``scienceplots`` ``"science"`` style
-when that package is installed, and sets the global matplotlib font size to 16.
+when that package is installed (without LaTeX text if there is no ``latex``), and sets the
+global matplotlib font size to 16.
 """
 import logging
 import os
@@ -45,6 +46,9 @@ DEFAULT_PALETTE = "icefire"
 try:
     import scienceplots
     plt.style.use(['science'])
+    # the style asks for LaTeX: without an installation, every figure of the user would fail
+    if not which("latex"):
+        mpl.rcParams["text.usetex"] = False
 except (ImportError, ModuleNotFoundError, AttributeError):
     pass
 
