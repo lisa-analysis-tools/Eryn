@@ -77,6 +77,6 @@ it is not the first author of the package.
 
 See the page "TODOs and Known Issues" of the documentation.
 
-## 1.2.6 and earlier
+## 1.2.7 and earlier
 
 See the [tags](https://github.com/lisa-analysis-tools/Eryn/tags).
