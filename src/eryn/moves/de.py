@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
 
+import logging
+
 import numpy as np
 from functools import lru_cache
 
 from .red_blue import RedBlueMove
 
 __all__ = ["DEMove", "DESnookerMove"]
+
+logger = logging.getLogger(__name__)
+
 
 class DEMove(RedBlueMove):
     r"""A proposal using differential evolution. This proposal is directly based on the `emcee` implementation.
@@ -197,7 +202,7 @@ class DEMove(RedBlueMove):
         This method tunes the proposal parameters based on the acceptance fraction of the chain."""
         
         current_acceptance = np.mean(self.acceptance_fraction[0])
-        print(f"Current acceptance fraction: {current_acceptance}")
+        logger.debug("Current acceptance fraction: %s", current_acceptance)
         self.gamma0 = self.g0.copy()
         for key in self.gamma0.keys():
             if current_acceptance > 0.31:

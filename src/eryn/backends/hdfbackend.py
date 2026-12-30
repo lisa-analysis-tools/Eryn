@@ -191,10 +191,9 @@ class HDFBackend(Backend):
                 )
                 if not lock_like or try_num >= max_tries:
                     raise
-                print(
-                    f"h5 open(mode={mode!r}) lock contention (try {try_num}/{max_tries}): "
-                    f"{type(e).__name__}: {e}",
-                    flush=True,
+                logger.warning(
+                    "The file %s is locked (try %d of %d to open it with mode %r): %s: %s",
+                    self.filename, try_num, max_tries, mode, type(e).__name__, e,
                 )
                 time.sleep(1.0)
 
@@ -708,7 +707,7 @@ class HDFBackend(Backend):
 
             except OSError:
                 num_try += 1
-                print(f"Unable to read h5 file {num_try} times.")
+                logger.warning("Could not read the file %s (try %d).", self.filename, num_try)
                 time.sleep(20.0)
 
 

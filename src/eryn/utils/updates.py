@@ -12,9 +12,12 @@ the stretch-move scale.
 """
 
 import dataclasses
+import logging
 from abc import ABC
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 class Update(ABC, object):
@@ -188,9 +191,9 @@ class UpdateStep(Update):
         raise NotImplementedError("Subclasses must implement update() method.")
     
     def __call__(self, iteration, last_sample, sampler):
-        """Run :meth:`update` when :meth:`check_step` allows it (and print a line saying so)."""
+        """Run :meth:`update` when :meth:`check_step` allows it (and log a line saying so)."""
         if self.check_step(iteration):
-            print(f'Calling {self.__class__.__name__} at iteration {iteration}')
+            logger.info("Calling %s at iteration %d", self.__class__.__name__, iteration)
             self.update(iteration, last_sample, sampler)
         
    
