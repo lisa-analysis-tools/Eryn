@@ -806,18 +806,10 @@ class State(object):
 
         Returns:
             np.ndarray: Log-posterior, shape ``(ntemps, nwalkers)``.
-
-        Note:
-            ``betas`` must be set even when ``temper`` is ``False`` (it gives the shape).
         """
-
-        if temper:
-            betas = self.betas
-
-        else:
-            betas = np.ones_like(self.betas)
-
-        return betas[:, None] * self.log_like + self.log_prior
+        if not temper:
+            return self.log_like + self.log_prior
+        return self.betas[:, None] * self.log_like + self.log_prior
 
 
 

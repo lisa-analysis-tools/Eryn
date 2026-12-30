@@ -109,6 +109,13 @@ class GaussianMoveTest(unittest.TestCase):
 
 
 class SmallThingsTest(unittest.TestCase):
+    def test_the_posterior_of_a_state_without_temperatures(self):
+        priors = ProbDistContainer({i: UniformDistribution(-10.0, 10.0) for i in range(ND)})
+        sampler = EnsembleSampler(NW, ND, log_like, priors, vectorize=True)
+        state = sampler.run_mcmc(State({"model_0": start()[:1]}), 2)
+        self.assertIsNone(state.betas)
+        np.testing.assert_array_equal(state.get_log_posterior(), state.log_like + state.log_prior)
+
     def test_blobs_dtype_says_that_it_does_nothing(self):
         with self.assertWarnsRegex(DeprecationWarning, "no effect"):
             make_sampler(blobs_dtype=float)
