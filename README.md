@@ -68,7 +68,7 @@ Please read [CONTRIBUTING](https://github.com/lisa-analysis-tools/Eryn/blob/main
 
 ## Versioning
 
-We use [SemVer](http://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/lisa-analysis-tools/Eryn/tags).
+We use [SemVer](http://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/lisa-analysis-tools/Eryn/tags). [RELEASING.md](https://github.com/lisa-analysis-tools/Eryn/blob/main/RELEASING.md) says how a release is made.
 
 ## Citation
 
