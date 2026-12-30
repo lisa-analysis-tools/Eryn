@@ -10,7 +10,7 @@ from ..utils.transform import TransformContainer
 __all__ = ["InfoMatrixMove"]
 
 class InfoMatrixMove(MHMove):
-    """
+    r"""
     Metropolis-Hastings move using the Information Matrix as proposal.
 
     In a parallel tempering scheme, the proposal covariance can be automatically
@@ -82,25 +82,23 @@ class InfoMatrixMove(MHMove):
         self.all_proposal = (self.means, self.covariances)
         
         # store transform container. use it to go to and from physical to sampling space if needed
-        if transform_to_physical is None:
-            transform_to_physical = TransformContainer()
         self.transform_to_physical = transform_to_physical
-
-        if transform_to_sampling is None:
-            transform_to_sampling = TransformContainer()
         self.transform_to_sampling = transform_to_sampling
 
         if log_jacobian_fn is None:
-            if (transform_to_physical is None or transform_to_sampling is None):
-                self.log_jacobian_fn = lambda x: 0.0
-            else:
+            if transform_to_physical is not None or transform_to_sampling is not None:
                 raise ValueError("log_jacobian_fn must be provided if transform containers are provided.")
-        else:
-            self.log_jacobian_fn = log_jacobian_fn
+            log_jacobian_fn = lambda x: 0.0
+        self.log_jacobian_fn = log_jacobian_fn
+
+    @staticmethod
+    def _transform(container, x):
+        """Apply a transform container; without one, both spaces are the same."""
+        return x if container is None else container.both_transforms(x)
 
     def compute_single_covariance(self, mean):
         """
-        Compute the covariance matrix for a single set of mean parameters using the Fisher Information Matrix.
+        Compute the covariance matrix for a single set of mean parameters using the information matrix.
 
         Args:
             mean (np.ndarray): Mean parameters for which to compute the covariance.
@@ -191,7 +189,7 @@ class InfoMatrixMove(MHMove):
         # initialize ouput
         q = {}
         ntemps, nwalkers = branches_coords[list(branches_coords.keys())[0]].shape[:2]
-        factors = np.zeros(ntemps * nwalkers)
+        factors = np.zeros((ntemps, nwalkers))
 
         # Determine whether to apply per-temperature covariance scaling
         use_temp_scaling = (
@@ -218,7 +216,7 @@ class InfoMatrixMove(MHMove):
 
             # draw from the base (β=1) proposal distribution
             n_points = len(coords[inds_here])
-            base_draw = proposal_fn.rvs(size=n_points, random_state=random)
+            base_draw = proposal_fn.rvs(size=n_points, random_state=random).reshape(n_points, ndim)
 
             if use_temp_scaling:
                 # ----- temperature-scaled proposal --------------------------
@@ -228,9 +226,7 @@ class InfoMatrixMove(MHMove):
                 scale = (1.0 / np.sqrt(betas_per_point))[:, np.newaxis]
                 new_coords_physical = mean + (base_draw - mean) * scale
 
-                new_coords = self.transform_to_sampling.both_transforms(
-                    new_coords_physical
-                )
+                new_coords = self._transform(self.transform_to_sampling, new_coords_physical)
 
                 # log q_β(x) = log q_1(μ + √β(x-μ)) + d/2·log β
                 # The d/2·log β terms cancel in the ratio old-new, so we
@@ -241,9 +237,7 @@ class InfoMatrixMove(MHMove):
                     + self.log_jacobian_fn(new_coords)
                 )
 
-                old_physical = self.transform_to_physical.both_transforms(
-                    coords[inds_here]
-                )
+                old_physical = self._transform(self.transform_to_physical, coords[inds_here])
                 old_rescaled = (
                     mean
                     + np.sqrt(betas_per_point)[:, np.newaxis] * (old_physical - mean)
@@ -255,9 +249,7 @@ class InfoMatrixMove(MHMove):
             else:
                 # ----- standard (no temperature scaling) --------------------
                 new_coords_physical = base_draw
-                new_coords = self.transform_to_sampling.both_transforms(
-                    new_coords_physical
-                )
+                new_coords = self._transform(self.transform_to_sampling, new_coords_physical)
 
                 new_logp = (
                     proposal_fn.logpdf(new_coords_physical)
@@ -265,12 +257,13 @@ class InfoMatrixMove(MHMove):
                 )
                 old_logp = (
                     proposal_fn.logpdf(
-                        self.transform_to_physical.both_transforms(coords[inds_here])
+                        self._transform(self.transform_to_physical, coords[inds_here])
                     )
                     + self.log_jacobian_fn(coords[inds_here])
                 )
 
-            factors += old_logp - new_logp
+            # sum over the leaves of each walker
+            np.add.at(factors, inds_here[:2], old_logp - new_logp)
 
             # put into coords in proper location
             q[name][inds_here] = new_coords
@@ -296,4 +289,4 @@ class InfoMatrixMove(MHMove):
                 for name, tmp in q.items()
             }
 
-        return q, factors.reshape((ntemps, nwalkers))
+        return q, factors

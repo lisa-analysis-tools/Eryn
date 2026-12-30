@@ -26,11 +26,6 @@ class DistributionGenerate(MHMove):
     Raises:
         ValueError: ``generate_dist`` is not a dict, or a value is not a
             ``ProbDistContainer``.
-
-    Warning:
-        The factor accumulation ``factors[t, w] += ...`` uses NumPy fancy indexing, which
-        does not accumulate repeated ``(t, w)`` pairs: with several alive leaves per
-        walker only one leaf's term is kept.
     """
 
     def __init__(self, generate_dist, *args, **kwargs):
@@ -57,9 +52,7 @@ class DistributionGenerate(MHMove):
                 ``generate_dist.rvs``).
             branches_inds (dict, optional): ``{branch_name: inds}``, boolean
                 ``(ntemps, nwalkers, nleaves_max)``; only these leaves are redrawn. Default
-                ``None`` is meant to select every leaf, but that branch iterates the dict
-                without ``.items()`` and fails; :meth:`~eryn.moves.MHMove.propose` always
-                passes ``inds``.
+                ``None`` redraws every leaf.
             **kwargs: Ignored.
 
         Returns:
@@ -75,7 +68,7 @@ class DistributionGenerate(MHMove):
         if branches_inds is None:
             branches_inds = {
                 name: np.ones(coords.shape[:-1], dtype=bool)
-                for name, coords in branches_coords
+                for name, coords in branches_coords.items()
             }
 
         # iterate through branches and propose new points where inds == True
@@ -102,13 +95,13 @@ class DistributionGenerate(MHMove):
             old_points = coords[inds_here]
 
             # old points so + log(qold)
-            factors[inds_here[:2]] += +1 * current_generate_dist.logpdf(old_points)
+            np.add.at(factors, inds_here[:2], +1 * current_generate_dist.logpdf(old_points))
 
             # Draw
             new_points = current_generate_dist.rvs(size=num_inds_change)
 
             # new point, so -log(qnew)
-            factors[inds_here[:2]] += -1 * current_generate_dist.logpdf(new_points)
+            np.add.at(factors, inds_here[:2], -1 * current_generate_dist.logpdf(new_points))
 
             q[name][inds_here] = new_points
 

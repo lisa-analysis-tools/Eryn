@@ -83,7 +83,7 @@ class PriorDraw(MHMove):
         q = {}
         if branches_inds is None:
             branches_inds = {
-                name: np.ones_like(coords, dtype=bool)
+                name: np.ones(coords.shape[:-1], dtype=bool)
                 for name, coords in branches_coords.items()
             }
         for i, (name, coords) in enumerate(
