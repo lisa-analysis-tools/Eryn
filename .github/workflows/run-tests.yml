@@ -4,11 +4,11 @@ on:
   push:
     branches:
       - main
-      - dev-install
+      - dev
   pull_request:
     branches:
       - main
-      - dev-install
+      - dev
 
   workflow_dispatch:
 
@@ -55,7 +55,7 @@ jobs:
         run: |
           which python
           python --version
-          python -m pip install -v .
+          python -m pip install -v ".[testing]"
       # Eryn modernization (2026-06-04): coverage steps re-enabled (were
       # commented out pre-modernization). Coverage report posted to job
       # log; future work can wire up coveralls/codecov upload.
@@ -64,5 +64,6 @@ jobs:
           python -m pip install coverage[toml]
       - name: Run module tests & show coverage results
         run: |
-          coverage run --source=eryn -m unittest discover
+          # pytest, because tests/test_priors.py holds plain functions, which unittest skips
+          coverage run --source=eryn -m pytest tests
           coverage report -m
