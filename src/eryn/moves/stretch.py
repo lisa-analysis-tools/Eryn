@@ -34,7 +34,7 @@ class StretchMove(RedBlueMove):
             the returned arrays will be returned as ``CuPy`` arrays. (default: ``False``)
         lift_scale (double, optional): Width of the lift weights in units of the complements'
             circular standard deviation. (default: ``2.0``)
-        lift_kmax (int, optional): Most extra turns a lift may take. (default: ``8``)
+        lift_kmax (int, optional): Most extra turns a lift may take. (default: ``2``)
         kwargs (dict, optional): Additional keyword arguments passed down through :class:`RedRedBlueMove`_.
 
     Attributes:

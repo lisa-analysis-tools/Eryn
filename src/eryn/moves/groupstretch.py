@@ -26,7 +26,7 @@ class GroupStretchMove(GroupMove, StretchMove):
     Args:
         lift_scale (double, optional): Width of the lift weights in units of the complement's
             circular standard deviation. (default: ``2.0``)
-        lift_kmax (int, optional): Most extra turns a lift may take. (default: ``8``)
+        lift_kmax (int, optional): Most extra turns a lift may take. (default: ``2``)
         **kwargs (dict, optional): Keyword arguments passed to :class:`GroupMove` and
             :class:`StretchMove`.
 
