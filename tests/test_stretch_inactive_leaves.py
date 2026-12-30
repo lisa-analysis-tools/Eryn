@@ -13,7 +13,7 @@ import numpy as np
 
 from eryn.ensemble import EnsembleSampler
 from eryn.moves import GroupStretchMove, StretchMove
-from eryn.prior import ProbDistContainer, uniform_dist
+from eryn.priors import ProbDistContainer, UniformDistribution
 from eryn.state import State
 from eryn.utils import PeriodicContainer
 
@@ -83,7 +83,7 @@ def sample_active(move, n_active, log_like, priors, init, periodic=None, steps=2
 
 
 class StretchInactiveLeavesTest(unittest.TestCase):
-    gauss_priors = {"leaf": ProbDistContainer({i: uniform_dist(-10, 10) for i in range(2)})}
+    gauss_priors = {"leaf": ProbDistContainer({i: UniformDistribution(-10, 10) for i in range(2)})}
 
     def assert_unit_variance(self, leaves, tol=0.15):
         var = leaves.var(axis=0)
@@ -118,8 +118,8 @@ class StretchInactiveLeavesTest(unittest.TestCase):
     def test_stretch_periodic_parameter(self):
         # inactive slots also hold periodic values, whose lift weights must not enter the
         # acceptance of a walker that does not move them
-        priors = {"leaf": ProbDistContainer({0: uniform_dist(-10, 10),
-                                             1: uniform_dist(0, 2 * np.pi)})}
+        priors = {"leaf": ProbDistContainer({0: UniformDistribution(-10, 10),
+                                             1: UniformDistribution(0, 2 * np.pi)})}
         periodic = PeriodicContainer({"leaf": {1: 2 * np.pi}})
         leaves = sample_active(StretchMove(live_dangerously=True), 1, angle_log_like, priors,
                                np.array([0.0, np.pi]), periodic=periodic)

@@ -81,6 +81,14 @@ class StretchMove(RedBlueMove):
                                       moves=StretchMove(a=2.0))
     """
 
+    # Defaults of the periodic lift, for a class that inherits the proposal without calling
+    # this constructor (the galactic-binary moves of lisatools do).
+    lift_scale = 2.0
+    lift_kmax = 2
+    _lift = None
+    _last_log_norm = None
+    _inds_run = {}
+
     def __init__(
         self,
         a=2.0,
@@ -104,9 +112,6 @@ class StretchMove(RedBlueMove):
         # pass kwargs up
         RedBlueMove.__init__(self, **kwargs)
 
-        # precompute turns array on the chosen array library (avoiding per-step allocations)
-        self._turns = self.xp.arange(-self.lift_kmax, self.lift_kmax + 1)
-        self._periodic_cache = {}
 
         # set the random seed of the library if desired
         if random_seed is not None:
@@ -163,14 +168,23 @@ class StretchMove(RedBlueMove):
             self._inds_run = dict(zip(branch_names_run, inds_run))
             yield branch_names_run, inds_run
 
+    @property
+    def _turns(self):
+        """The turns ``-lift_kmax ... lift_kmax``, on the array library in use."""
+        turns = self.__dict__.get("_turns_cache")
+        if turns is None:
+            turns = self._turns_cache = self.xp.arange(-self.lift_kmax, self.lift_kmax + 1)
+        return turns
+
     def _get_periodic_info(self, name):
         """Retrieve and cache periodic indices and periods as xp arrays for branch ``name``."""
-        info = self._periodic_cache.get(name)
+        cache = self.__dict__.setdefault("_periodic_cache", {})
+        info = cache.get(name)
         if info is None:
             inds = self.xp.asarray(self.periodic.inds_periodic[name])
             period = self.xp.asarray(self.periodic.periods[name])
             info = (inds, period)
-            self._periodic_cache[name] = info
+            cache[name] = info
         return info
 
     def lift_widths(self, name, c):
