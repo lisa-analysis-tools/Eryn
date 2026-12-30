@@ -124,7 +124,7 @@ class SmallThingsTest(unittest.TestCase):
         np.testing.assert_array_equal(state.get_log_posterior(), state.log_like + state.log_prior)
 
     def test_delayed_rejection_says_that_it_is_gone(self):
-        with self.assertRaisesRegex(NotImplementedError, "1.2.7"):
+        with self.assertRaisesRegex(NotImplementedError, "before 1.3"):
             make_sampler([StretchMove()], rj_moves=True, dr_moves=True)
         make_sampler([StretchMove()], rj_moves=True, dr_moves=False)
 

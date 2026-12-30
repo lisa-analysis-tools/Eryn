@@ -48,7 +48,7 @@ it is not the first author of the package.
 
 - Delayed rejection, which was never finished: a run with `EnsembleSampler(dr_moves=...)` or
   `ReversibleJumpMove(dr=...)` stopped at its first proposal. The arguments are still there, and a value
-  raises an error at once. The code is in 1.2.7.
+  raises an error at once. The code is in eryn before 1.3.
 - Functions that nothing used: `does_hdf5_support_longdouble` of `eryn.backends.hdfbackend`,
   `TemperatureControl.do_swaps_indexing`, and `State.copy_into_self`, which failed.
 - The files for CMake. Nothing is compiled in Eryn.
@@ -79,6 +79,6 @@ it is not the first author of the package.
 
 See the page "TODOs and Known Issues" of the documentation.
 
-## 1.2.7 and earlier
+## 1.2.6 and earlier
 
 See the [tags](https://github.com/lisa-analysis-tools/Eryn/tags).
