@@ -1,93 +1,142 @@
-name: Build and publish wheels
+name: Build and publish
+
+# Builds the wheel and the source distribution of Eryn, which is pure Python, and tests both
+# on every supported Python. Only a pushed tag vX.Y.Z... also publishes them: see RELEASING.md.
+#
+# The name of this file is part of the trusted publishing setup at PyPI. Renaming it stops
+# publishing until the setup is changed there.
+
 on:
   push:
+    tags: ['v[0-9]*'] # the only push that starts this
+  pull_request:
+    paths:
+      - '.github/workflows/publish.yml'
+      - 'pyproject.toml'
+      - 'tools/**'
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  select:
+  build:
+    name: Build
     runs-on: ubuntu-latest
     outputs:
-      build: ${{ steps.select.outputs.build }}
-      publish: ${{ steps.select.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: initialize
-        run: |
-          echo "ERYNWHL_BUILD=false" >> "$GITHUB_ENV"
-          echo "ERYNWHL_PUBLISH=false" >> "$GITHUB_ENV"
-      - name: build on commit message
-        if: contains(github.event.head_commit.message, '[ci:build-wheels]')
-        run: |
-          echo "ERYNWHL_BUILD=true" >> "$GITHUB_ENV"
-      - name: publish on commit message
-        if: contains(github.event.head_commit.message, '[ci:publish-wheels]')
-        run: |
-          echo "ERYNWHL_BUILD=true" >> "$GITHUB_ENV"
-          echo "ERYNWHL_PUBLISH=true" >> "$GITHUB_ENV"
-      - name: build and publish on tag 'v*'
-        if: startsWith(github.event.ref, 'refs/tags/v')
-        run: |
-          echo "ERYNWHL_BUILD=true" >> "$GITHUB_ENV"
-          echo "ERYNWHL_PUBLISH=true" >> "$GITHUB_ENV"
-      - name: output results
-        id: select
-        run: |
-          echo "build=$ERYNWHL_BUILD" >> $GITHUB_OUTPUT
-          echo "publish=$ERYNWHL_PUBLISH" >> $GITHUB_OUTPUT
-  build:
-    needs:
-      - select
-    name: Build wheels on ${{ matrix.os }}
-    runs-on: ubuntu-latest
-    if: needs.select.outputs.build == 'true'
-    steps:
-      # =========================
-      # = I - Retrieve sources  =
-      # =========================
-      - uses: actions/checkout@v4
-      # ===================
-      # = II - Install UV =
-      # ===================
-      - name: Install uv
-        uses: astral-sh/setup-uv@v6
-
-
-      - name: Build wheel
-        run: uv build
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: wheels
-          path: ./dist/*
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Compare the version in pyproject.toml with the tag
+        id: version
+        env:
+          IS_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+        run: |
+          VERSION="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?(\.post[0-9]+)?$ ]]; then
+            echo "::error::Unexpected version $VERSION in pyproject.toml"
+            exit 1
+          fi
+          if [[ "$IS_TAG" == true ]]; then
+            if [[ "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+              echo "::error::The tag is $GITHUB_REF_NAME, but pyproject.toml says $VERSION. They must be equal."
+              exit 1
+            fi
+          else
+            # Not a release: a version that cannot be mistaken for one
+            VERSION="${VERSION%%.post*}.post1.dev${GITHUB_RUN_NUMBER}"
+            sed -i "s|^version = \".*\"|version = \"$VERSION\"|" pyproject.toml
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build
+        run: |
+          python -m pip install build
+          python -m build --outdir dist .
+      - name: Check the files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          printf '%s\n' "eryn-$VERSION-py3-none-any.whl" "eryn-$VERSION.tar.gz" > expected.txt
+          ls dist | diff expected.txt -
+          python -m zipfile -l "dist/eryn-$VERSION-py3-none-any.whl" | awk 'NR > 1 {print $1}' > files.txt
+          cat files.txt
+          if grep -vE "^eryn/(.*\.(py|typed|in)|(.*/)?CMakeLists\.txt|.*/)?$|^eryn-$VERSION\.dist-info/" files.txt; then
+            echo "::error::These files do not belong in the wheel."
+            exit 1
+          fi
+          if ! grep -q "dist-info/licenses/LICENSE$" files.txt; then
+            echo "::error::The licence file is missing."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+
+  test:
+    name: Python ${{ matrix.python }}, ${{ matrix.file }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12', '3.13', '3.14']
+        file: [wheel]
+        include:
+          - { python: '3.13', file: source distribution }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Install it as a user would, and sample
+        env:
+          FILE: ${{ matrix.file == 'wheel' && '*.whl' || '*.tar.gz' }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          rm -r src # so that only the installed package can be imported
+          # shellcheck disable=SC2086
+          python -m pip install dist/$FILE
+          python -c "import eryn; assert eryn.__version__ == '$VERSION', eryn.__version__"
+          python tools/smoke.py
+      - name: Run the tests on the installed package
+        run: |
+          python -m pip install pytest
+          python -m pytest tests
 
   publish:
+    name: Publish on PyPI
+    needs: [build, test]
+    # Never on a manual run or a pull request, not even for a tag, and never from a fork
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      && github.repository == 'lisa-analysis-tools/Eryn'
     runs-on: ubuntu-latest
-    environment: pypiconf
-    defaults:
-      run:
-        shell: bash
-    needs:
-      - build
-      - select
-    if: needs.select.outputs.publish == 'true'
+    environment: pypiconf # waits for the approval of the owner
     permissions:
-      # IMPORTANT: this permission is mandatory for trusted publishing
-      id-token: write
+      id-token: write # for trusted publishing; there is no password
     steps:
-      - name: Retrieve release distributions
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: dist
           path: dist/
-          merge-multiple: true
-      - name: List wheels
-        run: |
-          ls -al dist/*
-      - name: Install twine from PyPI
-        uses: install-pinned/twine@c7ca21f7f66fc895b73cba784dc1d0e302e3b4a3 # 6.1.0
-      - name: Publish release distributions to registry
-        env:
-          TWINE_NON_INTERACTIVE: "yes"
-          TWINE_PASSWORD: ${{ secrets.TWINE_PASSWORD }}
-          TWINE_REPOSITORY: ${{ vars.TWINE_REPOSITORY }}
-          TWINE_USERNAME: ${{ vars.TWINE_USERNAME }}
-        run: |
-          twine upload dist/*
+      # Fails with "Trusted publishing exchange failure" until PyPI knows this workflow.
+      # RELEASING.md says what to enter there.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
