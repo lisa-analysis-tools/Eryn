@@ -70,6 +70,10 @@ instance/
 
 # Sphinx documentation
 docs/_build/
+/docs/build/
+/docs/doctrees/
+# docs/source/conf.py copies the tutorials there from examples/
+/docs/source/Eryn_tutorial.ipynb
 
 # PyBuilder
 .pybuilder/
