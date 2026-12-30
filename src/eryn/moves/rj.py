@@ -88,7 +88,7 @@ class ReversibleJumpMove(Move):
         if dr is not None and dr is not False:
             raise NotImplementedError(
                 "Delayed rejection (dr, dr_moves) was never finished and is gone. "
-                "The unfinished code is in Eryn 1.2.7: eryn/moves/delayedrejection.py."
+                "The unfinished code is in eryn before 1.3: eryn/moves/delayedrejection.py."
             )
 
     def setup(self, branches_coords):
