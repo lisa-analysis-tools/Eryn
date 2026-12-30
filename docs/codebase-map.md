@@ -428,11 +428,10 @@ does).
   (a one-rung control in the stock fits) and resumes from
   `GFHDFBackend.get_last_sample()`, whose `get_a_sample` wraps Eryn's.
 - **`EnsembleSampler` getters copy `Backend` docstrings at import**
-  (`get_chain.__doc__ = Backend.get_chain.__doc__`, ...); `get_log_like`
-  is assigned the `get_log_prior` docstring by mistake.
-- **`sample(skip_initial_state_check=False)` raises `AttributeError`** (it
-  reads `state.coords`, which `State` does not define). The default `True`
-  skips the check.
+  (`get_chain.__doc__ = Backend.get_chain.__doc__`, ...).
+- **`sample(skip_initial_state_check=False)`** refuses walkers that are not linearly
+  independent, over the parameters of all branches together. The default `True` skips the
+  check.
 - **Blobs are limited to one column**: `compute_log_like` reshapes the
   blobs to `(ntemps, nwalkers)`.
 - **RJ + `StretchMove` is a documented foot-gun, not a hard error**: the
@@ -466,8 +465,8 @@ does).
   `Backend.get_evidence_estimate(method="stepping-stone")` and
   `plot_logl_betas`; the LAT stock fits do not reach it (engine `ntemps`
   = 1, plots `["base"]`).
-- **`AdjustStretchProposalScale` raises `AttributeError` on every call**
-  with an `EnsembleSampler` (it reads `sampler._moves`).
+- **`AdjustStretchProposalScale` uses the stored steps only**: calls during burn-in, when
+  nothing is stored, change nothing.
 - **Tempering `fancy_swap` recomputes the likelihood on every swap**
   (`TemperatureControl.perform_fancy_swap_acceptance_fraction` calls
   `compute_log_like`); far more expensive than the default cached-value

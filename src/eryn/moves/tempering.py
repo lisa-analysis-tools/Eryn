@@ -451,7 +451,7 @@ class TemperatureControl(object):
 
         return loglT
 
-    # TODO check: keep/remove/document -- superseded by _apply_swaps_vectorized; no callers
+    # Without a user in the family; see docs/source/general/todos.rst
     def do_swaps_indexing(
         self,
         i,
@@ -1106,7 +1106,6 @@ class TemperatureControl(object):
             self.adapt_temps(samplers_running=samplers_running)
 
         # create a new state out of the swapped information
-        # TODO: make this more memory efficient?
         new_state = State(
             x,
             log_like=logl,

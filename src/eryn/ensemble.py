@@ -346,7 +346,7 @@ class EnsembleSampler(object):
         backend=None,
         vectorize=False,
         blobs_dtype=None,
-        plot_iterations=-1,  # TODO: do plot stuff?
+        plot_iterations=-1,
         plot_generator=None,
         plot_folder=None,
         periodic=None,
@@ -824,7 +824,6 @@ class EnsembleSampler(object):
         self.all_walkers = self.nwalkers * self.ntemps_eff
 
         # prepare plotting
-        # TODO: adjust plotting maybe?
         self.plot_iterations = plot_iterations
 
         if self.nsamplers > 1 and plot_iterations > 0:
@@ -1420,9 +1419,8 @@ class EnsembleSampler(object):
         i = 0
         for results in self.sample(initial_state, iterations=nsteps, **kwargs):
             # diagnostic plots
-            # TODO: adjust diagnostic plots
             if self.plot_iterations > 0 and (i + 1) % (self.plot_iterations) == 0:
-                self.plot_generator.produce_plots(sampler=self)  # TODO: remove defaults
+                self.plot_generator.produce_plots(sampler=self)
 
             # check for stopping before updating
             if (
@@ -1520,7 +1518,7 @@ class EnsembleSampler(object):
                 prior_out_temp = self.priors[name].logpdf(x_in[name])
 
                 # arrange prior values by leaf groups
-                # TODO: vectorize this?
+                # A loop over the groups is slow; see docs/source/general/todos.rst
                 for i in np.unique(leaf_groups[name]):
                     # which members are in the leaf group i
                     inds_temp = np.where(leaf_groups[name] == i)[0]
@@ -1686,7 +1684,7 @@ class EnsembleSampler(object):
                 and branch_supps[key] is not None
                 and "inds_keep" in branch_supps[key]
             ):
-                # TODO: indicate specialty of inds_keep in branch_supp
+                # "inds_keep" is a reserved name; see docs/source/general/todos.rst
                 branch_supps[key][inds_bad] = {"inds_keep": False}
 
         # take information out of dict and spread to x1..xn
@@ -1904,8 +1902,10 @@ class EnsembleSampler(object):
             blobs_out = _blobs_out.reshape(ntemps, nwalkers)
 
         elif results.dtype == "object":
-            # TODO: check blobs and add this capability
-            raise NotImplementedError
+            raise NotImplementedError(
+                "Blobs that are Python objects are not supported. Return an array of numbers "
+                "with the log-likelihood in the first column."
+            )
 
         else:
             # no blobs

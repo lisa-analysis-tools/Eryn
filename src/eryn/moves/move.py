@@ -622,7 +622,6 @@ class Move(object):
             ValueError: ``new_state`` has blobs but ``old_state`` does not.
         """
 
-        # TODO: update this to be use (tuples of inds) ??
         if subset is None:
             # subset of everything
             subset = np.tile(

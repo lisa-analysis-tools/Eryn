@@ -93,8 +93,7 @@ class ReversibleJumpMove(Move):
         if self.fix_change not in [None, +1, -1]:
             raise ValueError("fix_change must be None, +1, or -1.")
 
-        # Decide if DR is desirable. TODO: Now it uses the prior generator, we need to
-        # think carefully if we want to use the in-model sampling proposal
+        # Delayed rejection is not finished: see docs/source/general/todos.rst
         if self.dr is not None and self.dr is not False:
             if self.dr is True:  # Check if it's a boolean, then we just generate
                 # from prior (kills the purpose, but yields "healther" chains)
@@ -322,7 +321,7 @@ class ReversibleJumpMove(Move):
             # setup supplemental information
 
             if state.supplemental is not None:
-                # TODO: should there be a copy?
+                # a full copy; see docs/source/general/todos.rst
                 new_supps = deepcopy(state.supplemental)
 
             else:
@@ -393,9 +392,8 @@ class ReversibleJumpMove(Move):
             state = self.update(state, new_state, accepted)
 
             # apply delayed rejection to walkers that are +1
-            # TODO: need to reexamine this a bit. I have a feeling that only applying
-            # this to +1 may not be preserving detailed balance. You may need to
-            # "simulate it" for -1 similar to what we do in multiple try
+            # Applying it to births only may break detailed balance: see
+            # docs/source/general/todos.rst
             if self.dr:
                 raise NotImplementedError(
                     "Delayed Rejection will be implemented soon. Check for updated versions."
@@ -425,7 +423,7 @@ class ReversibleJumpMove(Move):
             # If RJ is true we control only on the in-model step, so no need to do it here as well
             # In most cases, RJ proposal is has small acceptance rate, so in the end we end up
             # switching back what was swapped in the previous in-model step.
-            # TODO: MLK: I think we should allow for swapping but no adaptation.
+            # So: swaps, but no adaptation of the ladder.
 
         if self.temperature_control is not None and not self.prevent_swaps:
             state = self.temperature_control.temper_comps(state, adapt=False)

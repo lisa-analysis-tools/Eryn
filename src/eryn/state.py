@@ -791,7 +791,7 @@ class State(object):
             + self.blobs.shape[1:]
         )
 
-    # TODO check: keep/remove/document -- broken: reads __slots__ (commented out); no callers
+    # Does not work and has no user in the family; see docs/source/general/todos.rst
     def copy_into_self(self, state_to_copy):
         """Copy the ``__slots__`` attributes of ``state_to_copy`` onto this state."""
         for name in state_to_copy.__slots__:
@@ -908,9 +908,7 @@ class ParaState(object):
             self.blobs = dc(coords.blobs)
             self.betas = dc(coords.betas)
             self.supplemental = dc(coords.supplemental)
-            # self.random_state = dc(coords.random_state)
-            # TODO: check this
-            self.random_state = coords.random_state
+            self.random_state = coords.random_state  # shared, not copied
             return
 
         # protect against simplifying settings
@@ -976,13 +974,13 @@ class ParaState(object):
         """list of str: Branch names, in insertion order."""
         return list(self.branches.keys())
 
-    # TODO check: keep/remove/document -- broken: reads __slots__ (commented out); no callers
+    # Does not work and has no user in the family; see docs/source/general/todos.rst
     def copy_into_self(self, state_to_copy):
         """Copy the ``__slots__`` attributes of ``state_to_copy`` onto this state."""
         for name in state_to_copy.__slots__:
             setattr(self, name, getattr(state_to_copy, name))
 
-    # TODO check: keep/remove/document -- (ngroups, ntemps) betas do not broadcast; no callers
+    # Without a user in the family; see docs/source/general/todos.rst
     def get_log_posterior(self, temper: bool = False):
         """Compute ``betas * log_like + log_prior`` (``betas = 1`` unless ``temper``).
 

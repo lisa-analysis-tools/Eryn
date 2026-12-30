@@ -2,9 +2,7 @@
 # == ERYN project base configuration ==
 # ======================================
 
-# TODO:
-#  - check cmake_minimum_required range
-#  - check if project-specific CMake function are needed
+# Nothing builds with these files any more: see docs/source/general/todos.rst
 
 # ---- CMake related definitions ----
 cmake_minimum_required(VERSION 3.23...3.31)

@@ -139,8 +139,7 @@ def get_integrated_act(x, axis=0, window=50, fast=False, average=True):
     """
 
     if axis != 0:
-        # TODO: need to check this
-        raise NotImplementedError
+        raise NotImplementedError("Only axis=0 is implemented: the steps have to come first.")
 
     # Compute the autocorrelation function.
     if isinstance(x, dict):

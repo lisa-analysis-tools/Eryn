@@ -39,9 +39,12 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
-# TODO check: keep/remove/document -- emcee leftover; no callers in Eryn or LAT; leaks a temp file
+# Without a user in the family; see docs/source/general/todos.rst
 def does_hdf5_support_longdouble():
-    """Return ``True`` if ``h5py`` can write and read back ``np.longdouble`` data."""
+    """Return ``True`` if ``h5py`` can write and read back ``np.longdouble`` data.
+
+    Leaves a temporary file behind.
+    """
     if h5py is None:
         return False
     with NamedTemporaryFile(

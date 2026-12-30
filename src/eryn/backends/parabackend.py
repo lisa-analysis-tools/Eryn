@@ -242,7 +242,7 @@ class ParaBackend(object):
         """
         return self.get_value("log_prior", **kwargs)
 
-    # TODO check: keep/remove/document -- betas[:, :, None] misaligned if ntemps > 1; no callers
+    # Without a user in the family; see docs/source/general/todos.rst
     def get_log_posterior(self, temper: bool = False, **kwargs):
         """Get the log-posterior ``beta * log_like + log_prior`` of every stored walker.
 
@@ -396,7 +396,7 @@ class ParaBackend(object):
         else:
             return logZ
 
-    # TODO check: keep/remove/document -- broken: needs branch_names/ndims/get_inds; no callers
+    # Does not work and has no user in the family; see docs/source/general/todos.rst
     def get_gelman_rubin_convergence_diagnostic(
         self, discard=0, thin=1, doprint=True, **psrf_kwargs
     ):

@@ -16,7 +16,7 @@ from .move import Move
 __all__ = ["DelayedRejection"]
 
 
-# TODO check: keep/remove/document -- no users; DelayedRejection never instantiates it
+# Delayed rejection is not finished: see docs/source/general/todos.rst
 class DelayedRejectionContainer:
     """Lists of per-iteration delayed-rejection values (coords, log_prob, log_prior, alpha)."""
 
@@ -37,7 +37,6 @@ class DelayedRejectionContainer:
         self.alpha.append(new_alpha)
 
 
-# TODO check: keep/remove/document -- RJ(dr=) DR branch raises NotImplementedError; dev example only
 class DelayedRejection(Move):
     r"""
     Delayed Rejection scheme assuming symmetric and non-adaptive proposal distribution.
@@ -156,7 +155,7 @@ class DelayedRejection(Move):
             qn, inds=state.branches_inds, logp=logp
         )
 
-        # Update the parameters, update the state. TODO: Fix blobs?
+        # Update the parameters, update the state. The blobs were never checked here.
         new_state = State(
             qn,
             log_like=logl,
