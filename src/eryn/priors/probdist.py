@@ -19,8 +19,8 @@ from numpy.typing import NDArray
 try:
     import cupy as cp # type: ignore[import]
 
-except (ModuleNotFoundError, ImportError) as e:
-    pass
+except (ModuleNotFoundError, ImportError):
+    cp = None
 
 from ..utils.utility import NDArrayLike
 
@@ -289,10 +289,8 @@ class ProbDistContainer:
     def xp(self) -> Any:
         """module: ``cupy`` when ``use_cupy`` is set, else ``numpy``.
 
-        Note:
-            If CuPy failed to import, the module-level name ``cp`` is never bound, so with
-            ``use_cupy=True`` this raises ``NameError`` rather than the ``ImportError`` the
-            code intends.
+        Raises:
+            ImportError: ``use_cupy`` is set and CuPy is not installed.
         """
         if self.use_cupy:
             if cp is None:

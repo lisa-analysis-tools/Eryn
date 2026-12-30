@@ -13,7 +13,7 @@ import numpy as np
 from ..state import BranchSupplemental, State
 from .move import Move
 
-__all__ = ["MHMove"]
+__all__ = ["DelayedRejection"]
 
 
 # TODO check: keep/remove/document -- no users; DelayedRejection never instantiates it

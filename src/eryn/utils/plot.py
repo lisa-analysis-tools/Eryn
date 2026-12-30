@@ -1521,11 +1521,6 @@ class PlotContainer:
 
         Raises:
             NotImplementedError: If the backend has ``nsamplers > 1``.
-
-        Note:
-            With ``sampler=None`` the ``advanced`` group raises ``UnboundLocalError`` (a
-            ``NameError``): the fallback test ``hasattr(self.backend, moves)`` reads the
-            not-yet-assigned local ``moves`` instead of the string ``"moves"``.
         """
 
         if getattr(self.backend, "nsamplers", 1) > 1:
@@ -1582,7 +1577,7 @@ class PlotContainer:
                 
                 if sampler is not None:
                     moves = sampler.moves
-                elif hasattr(self.backend, moves):
+                elif hasattr(self.backend, "moves"):
                     moves = self.backend.moves
                 else:
                     moves = None

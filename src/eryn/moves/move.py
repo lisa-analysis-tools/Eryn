@@ -734,9 +734,9 @@ class Move(object):
                         except TypeError:
                             # for gpus
                             tmp[key] = new_branch_supplemental[key] * (
-                                xp.asarray(accepted_temp_here)
+                                cp.asarray(accepted_temp_here)
                             ) + old_branch_supplemental[key] * (
-                                xp.asarray(~accepted_temp_here)
+                                cp.asarray(~accepted_temp_here)
                             )
 
                     temp_change_branch_supplemental[name] = BranchSupplemental(
@@ -781,8 +781,8 @@ class Move(object):
                     ) + old_suppliment[name] * (~accepted_temp_here)
                 except TypeError:
                     temp_change_suppliment[name] = new_suppliment[name] * (
-                        xp.asarray(accepted_temp_here)
-                    ) + old_suppliment[name] * (xp.asarray(~accepted_temp_here))
+                        cp.asarray(accepted_temp_here)
+                    ) + old_suppliment[name] * (cp.asarray(~accepted_temp_here))
             old_state.supplemental.put_along_axis(
                 subset, temp_change_suppliment, axis=1
             )

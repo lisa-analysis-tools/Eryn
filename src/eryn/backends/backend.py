@@ -446,7 +446,7 @@ class Backend(object):
         # make sure branch_names input is a list
         if branch_names is not None:
             if isinstance(branch_names, str):
-                branches_names = [branch_names]
+                branch_names = [branch_names]
 
         branch_names_in = self.branch_names if branch_names is None else branch_names
         # prepare chain for output

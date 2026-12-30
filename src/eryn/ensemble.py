@@ -183,8 +183,8 @@ class EnsembleSampler(object):
             resumed (see Note). Default ``None``.
         vectorize (bool, optional): If ``True``, ``log_like_fn`` is called once for all
             walkers (see above) and ``pool`` is not used. Default ``False``.
-        blobs_dtype (numpy.dtype, optional): Stored as ``self.blobs_dtype``; not used by the
-            sampler. Default ``None``.
+        blobs_dtype (numpy.dtype, optional): Deprecated: it has never had an effect, and
+            gives a ``DeprecationWarning``. Default ``None``.
         plot_iterations (int, optional): Produce runtime diagnostic plots every
             ``plot_iterations`` yielded states in :meth:`run_mcmc` (not in
             :meth:`sample`). ``<= 0`` disables plotting; ``> 0`` is not supported with
@@ -345,7 +345,7 @@ class EnsembleSampler(object):
         kwargs=None,
         backend=None,
         vectorize=False,
-        blobs_dtype=None,  # TODO check this
+        blobs_dtype=None,
         plot_iterations=-1,  # TODO: do plot stuff?
         plot_generator=None,
         plot_folder=None,
@@ -384,6 +384,10 @@ class EnsembleSampler(object):
         # setup emcee-like basics
         self.pool = pool
         self.vectorize = vectorize
+        if blobs_dtype is not None:
+            warnings.warn(
+                "blobs_dtype has no effect and will be removed.", DeprecationWarning, stacklevel=2
+            )
         self.blobs_dtype = blobs_dtype
 
         # turn things into lists/dicts if needed
@@ -1059,11 +1063,10 @@ class EnsembleSampler(object):
                 ``1``.
             tune (bool, optional): If ``True``, call ``move.tune(state, accepted)`` after
                 every proposal. Default ``False``.
-            skip_initial_state_check (bool, optional): If ``False``, the intent is to raise
-                ``ValueError`` when the initial walkers are not linearly independent
-                (:func:`walkers_independent`, without reversible jump). As written the check
-                reads ``state.coords``, which :class:`State` does not define, so ``False``
-                raises ``AttributeError``. Default ``True``.
+            skip_initial_state_check (bool, optional): If ``False``, raise ``ValueError``
+                when the initial walkers are not linearly independent
+                (:func:`walkers_independent` on the parameters of all branches together).
+                Not checked with reversible jump. Default ``True``.
             thin_by (int, optional): Proposal iterations per stored / yielded state, so
                 ``iterations * thin_by`` proposal iterations are made. Replaced by
                 ``self.override_thin_by`` when that attribute exists. Default ``1``.
@@ -1084,9 +1087,9 @@ class EnsembleSampler(object):
                 ``log_like`` or ``log_prior`` with the wrong shape; a state with another
                 ``nsamplers``; a NaN or infinite initial ``log_like`` / ``log_prior`` on a
                 running sampler; or ``thin_by <= 0``.
-            AttributeError: ``skip_initial_state_check=False`` (see above), or the state
-                carries ``betas`` while the sampler is untempered (``temperature_control``
-                is ``None``), as for a state restored from an untempered backend.
+            AttributeError: The state carries ``betas`` while the sampler is untempered
+                (``temperature_control`` is ``None``), as for a state restored from an
+                untempered backend.
         """
         if iterations is None and store:
             raise ValueError("'store' must be False when 'iterations' is None")
@@ -1172,14 +1175,16 @@ class EnsembleSampler(object):
                 )
 
         # do an initial state check if is requested and we are not using reversible jump
-        if (not skip_initial_state_check) and (
-            not walkers_independent(state.coords) and not self.has_reversible_jump
-        ):
-            raise ValueError(
-                "Initial state has a large condition number. "
-                "Make sure that your walkers are linearly independent for the "
-                "best performance"
-            )
+        if not skip_initial_state_check and not self.has_reversible_jump:
+            all_coords = [
+                c.reshape(c.shape[:2] + (1, -1)) for c in state.branches_coords.values()
+            ]
+            if not walkers_independent(np.concatenate(all_coords, axis=-1)):
+                raise ValueError(
+                    "Initial state has a large condition number. "
+                    "Make sure that your walkers are linearly independent for the "
+                    "best performance"
+                )
 
         # get log prior and likelihood if not provided in the initial state
         if state.log_prior is None:
@@ -1951,8 +1956,6 @@ class EnsembleSampler(object):
 
     # The getters below forward to the backend; each takes the docstring of the
     # matching Backend method through the ``__doc__`` assignment after its def.
-    # Exception: get_log_like is assigned Backend.get_log_prior.__doc__ (a code
-    # slip), so its rendered help describes the log-prior.
     def get_chain(self, **kwargs):
         return self.get_value("chain", **kwargs)
 
@@ -1966,7 +1969,7 @@ class EnsembleSampler(object):
     def get_log_like(self, **kwargs):
         return self.backend.get_log_like(**kwargs)
 
-    get_log_like.__doc__ = Backend.get_log_prior.__doc__
+    get_log_like.__doc__ = Backend.get_log_like.__doc__
 
     def get_log_prior(self, **kwargs):
         return self.backend.get_log_prior(**kwargs)
