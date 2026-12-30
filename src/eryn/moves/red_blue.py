@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from abc import ABC
 from copy import deepcopy
+import inspect
 import numpy as np
 import warnings
 
@@ -57,7 +58,7 @@ class RedBlueMove(Move, ABC):
         """
 
     @classmethod
-    def get_proposal(self, sample, complement, random, gibbs_ndim=None):
+    def get_proposal(self, sample, complement, random, gibbs_ndim=None, s_inds_all=None):
         """Make a proposal
 
         Args:
@@ -72,6 +73,8 @@ class RedBlueMove(Move, ABC):
                 the true dimension. If given as an array, must have shape ``(ntemps, nwalkers)``.
                 See the tutorial for more information.
                 (default: ``None``)
+            s_inds_all (dict, optional): Keys are ``branch_names``. Values are the ``inds``
+                np.ndarray[ntemps, nwalkers, nleaves_max] of ``sample``. (default: ``None``)
 
         Returns:
             tuple: Tuple contained proposal information.
@@ -115,6 +118,10 @@ class RedBlueMove(Move, ABC):
 
         # Run any move-specific setup.
         self.setup(state.branches)
+
+        # subclasses may have the get_proposal signature from before s_inds_all
+        params = inspect.signature(self.get_proposal).parameters.values()
+        pass_inds = any(p.name == "s_inds_all" or p.kind is p.VAR_KEYWORD for p in params)
 
         # Split the ensemble in half and iterate over these two halves.
         accepted = np.zeros((ntemps, nwalkers), dtype=bool)
@@ -215,8 +222,9 @@ class RedBlueMove(Move, ABC):
                 )
 
                 # Get the move-specific proposal.
+                proposal_kwargs = {"s_inds_all": new_inds} if pass_inds else {}
                 q, factors = self.get_proposal(
-                    s, c, model.random, gibbs_ndim=gibbs_ndim
+                    s, c, model.random, gibbs_ndim=gibbs_ndim, **proposal_kwargs
                 )
 
                 # account for gibbs sampling
