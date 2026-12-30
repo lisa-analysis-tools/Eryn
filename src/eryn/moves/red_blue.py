@@ -6,6 +6,7 @@ and proposes each sub-ensemble in turn against the CURRENT positions of the othe
 complement), as in Foreman-Mackey et al. (2013). Subclasses supply ``get_proposal``; the
 stock one is :class:`~eryn.moves.StretchMove`.
 """
+import inspect
 import warnings
 from abc import ABC
 from copy import deepcopy
@@ -63,7 +64,7 @@ class RedBlueMove(Move, ABC):
         """
 
     @classmethod
-    def get_proposal(self, sample, complement, random, gibbs_ndim=None):
+    def get_proposal(self, sample, complement, random, gibbs_ndim=None, s_inds_all=None):
         """Propose new coordinates for one sub-ensemble (implemented by subclasses).
 
         Args:
@@ -73,10 +74,11 @@ class RedBlueMove(Move, ABC):
                 ``(ntemps, nsub_j, nleaves_max, ndim)`` coordinate array per OTHER
                 sub-ensemble, used to build the proposal for ``sample``.
             random (object): Sampler random state (``model.random``).
-            gibbs_ndim (int, optional): Number of parameters actually being moved in this
-                Gibbs split; :meth:`propose` passes a scalar (the stock
-                :meth:`~eryn.moves.StretchMove.adjust_factors` cannot take an array). See the
-                tutorial. Default ``None``.
+            gibbs_ndim (int or np.ndarray, optional): Number of parameters actually moved, a
+                scalar or one value per walker, ``(ntemps, nsub)``. Default ``None``.
+            s_inds_all (dict, optional): ``{branch_name: inds}`` of the walkers to move,
+                boolean ``(ntemps, nsub, nleaves_max)``. Only these leaves move. Default
+                ``None`` moves every leaf.
 
         Returns:
             tuple[dict, np.ndarray]: ``(q, factors)``: proposed coordinates with the shape
@@ -128,6 +130,10 @@ class RedBlueMove(Move, ABC):
 
         # Run any move-specific setup.
         self.setup(state.branches)
+
+        # subclasses may have the get_proposal signature from before s_inds_all
+        params = inspect.signature(self.get_proposal).parameters.values()
+        pass_inds = any(p.name == "s_inds_all" or p.kind is p.VAR_KEYWORD for p in params)
 
         # Split the ensemble in half and iterate over these two halves.
         accepted = np.zeros((ntemps, nwalkers), dtype=bool)
@@ -228,8 +234,9 @@ class RedBlueMove(Move, ABC):
                 )
 
                 # Get the move-specific proposal.
+                proposal_kwargs = {"s_inds_all": new_inds} if pass_inds else {}
                 q, factors = self.get_proposal(
-                    s, c, model.random, gibbs_ndim=gibbs_ndim
+                    s, c, model.random, gibbs_ndim=gibbs_ndim, **proposal_kwargs
                 )
 
                 # account for gibbs sampling

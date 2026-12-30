@@ -119,21 +119,21 @@ class StretchMove(RedBlueMove):
 
         Used when a Gibbs split moves fewer parameters than the full coordinate block.
         ``factors`` is adjusted in place; nothing happens when the dimensions are equal.
-        Both dimensions must be scalars in practice: the early-return test
-        ``if ndims_old == ndims_new`` raises ``ValueError`` for an array with more than one
-        element (every Eryn caller passes scalars).
 
         Args:
             factors (xp.ndarray): Stretch log factors, shape ``(ntemps, nsub)``. Modified in
                 place.
             ndims_old (int): Dimension the factors were computed with.
-            ndims_new (int): Dimension to rescale to.
+            ndims_new (int or np.ndarray): Dimension to rescale to, a scalar or one per walker.
         """
         # adjusts in place
         if not isinstance(factors, np.ndarray):
             # factors on the GPU
             ndims_new = self.xp.asarray(ndims_new)
         if np.all(ndims_old == ndims_new):
+            return
+        # one parameter in total: a walker moves it (z^0 = 1) or does not move at all
+        if np.all(ndims_old == 1):
             return
         logzz = factors / (ndims_old - 1.0)
         factors[:] = logzz * (ndims_new - 1.0)
@@ -325,7 +325,7 @@ class StretchMove(RedBlueMove):
         return c_temp
 
     def get_new_points(
-        self, name, s, c_temp, Ns, branch_shape, branch_i, random_number_generator
+        self, name, s, c_temp, Ns, branch_shape, branch_i, random_number_generator, s_inds=None
     ):
         r"""Compute new proposed points for walkers moving along branch ``name``.
 
@@ -347,6 +347,8 @@ class StretchMove(RedBlueMove):
             branch_i (int): Index of current branch. On ``branch_i == 0``, draws
                 stretch scale factors :math:`z \sim g(z)`.
             random_number_generator (object): Random state instance (NumPy or CuPy RNG).
+            s_inds (xp.ndarray, optional): ``inds`` of ``s``, shape ``(ntemps, Ns, nleaves_max)``.
+                Inactive leaves are not moved and add no lift weights. (default: ``None``)
 
         Returns:
             xp.ndarray: New proposed coordinates with shape ``(ntemps, Ns, nleaves_max, ndim)``.
@@ -357,6 +359,8 @@ class StretchMove(RedBlueMove):
 
         """
         ntemps, nwalkers, nleaves_max, ndim_here = branch_shape
+        if s_inds is not None:
+            s_inds = self.xp.asarray(s_inds)[..., None]
 
         # only for the first branch do we draw for zz
         if branch_i == 0:
@@ -392,6 +396,8 @@ class StretchMove(RedBlueMove):
             moved = self._inds_run.get(name)
             if moved is not None:  # Gibbs split: only the parameters it moves count
                 log_ratio = self.xp.where(self.xp.asarray(moved)[:, inds], log_ratio, 0.0)
+            if s_inds is not None:  # inactive leaves add no lift weights
+                log_ratio = self.xp.where(s_inds, log_ratio, 0.0)
             lift["log_ratio"] = lift["log_ratio"] + log_ratio.sum(axis=(-2, -1))
 
         else:
@@ -406,12 +412,16 @@ class StretchMove(RedBlueMove):
                 xp=self.xp,
             )[name].reshape(ntemps, nwalkers, nleaves_max, ndim_here)
 
+        # ! inactive leaves keep their values: no density, but they can be friends of others
+        if s_inds is not None:
+            temp = self.xp.where(s_inds, temp, s)
+
         # get from gpu or not
         if self.use_gpu and not self.return_gpu:
             temp = temp.get()
         return temp
 
-    def get_proposal(self, s_all, c_all, random, gibbs_ndim=None, **kwargs):
+    def get_proposal(self, s_all, c_all, random, gibbs_ndim=None, s_inds_all=None, **kwargs):
         """Generate a stretch proposal for one sub-ensemble.
 
         Args:
@@ -421,10 +431,11 @@ class StretchMove(RedBlueMove):
                 ``(ntemps, Nc_j, nleaves_max, ndim)``; concatenated along the walker axis.
             random (object): Host random state (``model.random``); ``xp.random`` is used
                 instead when ``use_gpu`` is set.
-            gibbs_ndim (int, optional): Number of parameters actually moved; when given the
-                factors are rescaled to it with :meth:`adjust_factors` (a scalar:
-                :meth:`~eryn.moves.RedBlueMove.propose` always passes one, and an array fails
-                there). Default ``None``.
+            gibbs_ndim (int or np.ndarray, optional): Number of parameters actually moved, a
+                scalar or one value per walker, ``(ntemps, nsub)``. Default ``None``.
+            s_inds_all (dict, optional): ``{branch_name: inds}`` of the walkers to move,
+                boolean ``(ntemps, nsub, nleaves_max)``. Only these leaves move. Default
+                ``None`` moves every leaf.
             **kwargs: Ignored.
 
         Returns:
@@ -485,7 +496,8 @@ class StretchMove(RedBlueMove):
 
             # use stretch to get new proposals
             newpos[name] = self.get_new_points(
-                name, s, c_temp, Ns, s.shape, i, random_number_generator
+                name, s, c_temp, Ns, s.shape, i, random_number_generator,
+                s_inds=None if s_inds_all is None else s_inds_all[name],
             )
         # proper factors
         factors = (ndim - 1.0) * self.xp.log(self.zz)
