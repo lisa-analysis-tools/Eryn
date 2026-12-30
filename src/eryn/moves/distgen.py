@@ -64,7 +64,7 @@ class DistributionGenerate(MHMove):
         if branches_inds is None:
             branches_inds = {
                 name: np.ones(coords.shape[:-1], dtype=bool)
-                for name, coords in branches_coords
+                for name, coords in branches_coords.items()
             }
 
         # iterate through branches and propose new points where inds == True
@@ -91,13 +91,17 @@ class DistributionGenerate(MHMove):
             old_points = coords[inds_here]
 
             # old points so + log(qold)
-            factors[inds_here[:2]] += +1 * current_generate_dist.logpdf(old_points)
+            np.add.at(
+                factors, inds_here[:2], +1 * current_generate_dist.logpdf(old_points)
+            )
 
             # Draw
             new_points = current_generate_dist.rvs(size=num_inds_change)
 
             # new point, so -log(qnew)
-            factors[inds_here[:2]] += -1 * current_generate_dist.logpdf(new_points)
+            np.add.at(
+                factors, inds_here[:2], -1 * current_generate_dist.logpdf(new_points)
+            )
 
             q[name][inds_here] = new_points
 
