@@ -791,12 +791,6 @@ class State(object):
             + self.blobs.shape[1:]
         )
 
-    # Does not work and has no user in the family; see docs/source/general/todos.rst
-    def copy_into_self(self, state_to_copy):
-        """Copy the ``__slots__`` attributes of ``state_to_copy`` onto this state."""
-        for name in state_to_copy.__slots__:
-            setattr(self, name, getattr(state_to_copy, name))
-
     def get_log_posterior(self, temper: bool = False):
         """Compute the log-posterior ``beta * log_like + log_prior`` of every walker.
 
@@ -973,26 +967,3 @@ class ParaState(object):
     def branch_names(self):
         """list of str: Branch names, in insertion order."""
         return list(self.branches.keys())
-
-    # Does not work and has no user in the family; see docs/source/general/todos.rst
-    def copy_into_self(self, state_to_copy):
-        """Copy the ``__slots__`` attributes of ``state_to_copy`` onto this state."""
-        for name in state_to_copy.__slots__:
-            setattr(self, name, getattr(state_to_copy, name))
-
-    # Without a user in the family; see docs/source/general/todos.rst
-    def get_log_posterior(self, temper: bool = False):
-        """Compute ``betas * log_like + log_prior`` (``betas = 1`` unless ``temper``).
-
-        As written, ``betas`` of shape ``(ngroups, ntemps)`` multiplies ``log_like`` of
-        shape ``(ngroups, ntemps, nwalkers)`` without a trailing axis, which does not
-        broadcast in general.
-        """
-
-        if temper:
-            betas = self.betas
-
-        else:
-            betas = np.ones_like(self.betas)
-
-        return betas * self.log_like + self.log_prior

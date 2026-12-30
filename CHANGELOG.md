@@ -44,6 +44,15 @@ it is not the first author of the package.
 - `ParaEnsembleSampler`, `ParaBackend` and `ParaState`. Use `EnsembleSampler(nsamplers=...)`.
 - The argument `blobs_dtype` of `EnsembleSampler`. It never had an effect.
 
+### Removed
+
+- Delayed rejection, which was never finished: a run with `EnsembleSampler(dr_moves=...)` or
+  `ReversibleJumpMove(dr=...)` stopped at its first proposal. The arguments are still there, and a value
+  raises an error at once. The code is in 1.2.7.
+- Functions that nothing used: `does_hdf5_support_longdouble` of `eryn.backends.hdfbackend`,
+  `TemperatureControl.do_swaps_indexing`, and `State.copy_into_self`, which failed.
+- The files for CMake. Nothing is compiled in Eryn.
+
 ### Fixed
 
 **Wrong results**

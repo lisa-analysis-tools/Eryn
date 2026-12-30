@@ -109,6 +109,11 @@ class GaussianMoveTest(unittest.TestCase):
 
 
 class SmallThingsTest(unittest.TestCase):
+    def test_delayed_rejection_says_that_it_is_gone(self):
+        with self.assertRaisesRegex(NotImplementedError, "1.2.7"):
+            make_sampler([StretchMove()], rj_moves=True, dr_moves=True)
+        make_sampler([StretchMove()], rj_moves=True, dr_moves=False)
+
     def test_blobs_dtype_says_that_it_does_nothing(self):
         with self.assertWarnsRegex(DeprecationWarning, "no effect"):
             make_sampler(blobs_dtype=float)

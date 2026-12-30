@@ -34,9 +34,6 @@ How one run proceeds:
 
 Known limitations of the current code (each is described in the docstrings below):
 
-* ``dr_moves`` (delayed rejection) builds its wrapper, but the delayed-rejection branch of
-  :meth:`~eryn.moves.ReversibleJumpMove.propose` raises ``NotImplementedError`` on the
-  first reversible-jump proposal, so only ``None`` / ``False`` can run.
 * Resuming an untempered run (the default ``tempering_kwargs={}``, so
   ``temperature_control`` is ``None``) from an initialized backend
   (``run_mcmc(None, ...)``, or passing ``get_last_sample()``) raises ``AttributeError``.
