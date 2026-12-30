@@ -33,7 +33,6 @@ classifiers = [
 
 dependencies = [
   "exceptiongroup; python_version<'3.11'", # To access ExceptionGroup with Python 3.9 and 3.10
-  "gpubackendtools",                       # GBT backend registry: numpy/cupy access for paraensemble
   "h5py",
   "jsonschema",                            # To validate content of file registry
   "matplotlib",
@@ -64,6 +63,12 @@ optional-dependencies.doc = [
   "sphinx-rtd-theme",
   "sphinx-tippy",
   "corner"
+]
+
+# The deprecated ParaEnsembleSampler takes its array module (NumPy or CuPy) from there. Not a
+# requirement of Eryn: it needs Python 3.12, and has no wheels for Windows and Intel Macs.
+optional-dependencies.gpu = [
+  "gpubackendtools>=0.2.0b1",
 ]
 
 optional-dependencies.testing = [

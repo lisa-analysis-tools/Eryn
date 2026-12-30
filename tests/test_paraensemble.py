@@ -7,7 +7,11 @@ import unittest
 import warnings
 
 import numpy as np
-from gpubackendtools import has_backend
+
+try:
+    from gpubackendtools import has_backend
+except ImportError as error:
+    raise unittest.SkipTest("needs gpubackendtools: pip install 'eryn[gpu]'") from error
 
 from eryn.backends.parabackend import ParaBackend
 from eryn.paraensemble import (

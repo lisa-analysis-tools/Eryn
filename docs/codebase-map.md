@@ -304,8 +304,8 @@ lives in LAT's `lisatools.globalfit` (`run.py`, `communication/`).
 `get_backend`/`get_first_backend` and `GPUBACKENDTOOLSException` from
 `gpubackendtools`: Eryn's *only* cross-repo import within LISA Analysis
 Tools, and the source of `cupy`/GPU array support for
-`ParaEnsembleSampler` (hard dependency in `pyproject.toml`, annotated "GBT
-backend registry: numpy/cupy access for paraensemble"). This is a
+`ParaEnsembleSampler` (optional: the extra `eryn[gpu]`. Without it
+everything but this deprecated class works). This is a
 **different "backend" than the sampler-state `Backend`/`HDFBackend`
 classes in `eryn.backends`**: GBT's `Backend` objects resolve `.xp` (numpy
 vs cupy) and device selection per the LISA Analysis Tools-wide "backend
