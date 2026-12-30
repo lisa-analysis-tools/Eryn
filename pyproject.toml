@@ -49,7 +49,6 @@ dependencies = [
   "scipy",
   "tqdm",
   "wrapt",
-  "pytest>=9.1.1",
 ]
 
 optional-dependencies.doc = [
@@ -75,6 +74,7 @@ optional-dependencies.testing = [
   "matplotlib",
   "corner",
   "chainconsumer",
+  "pytest",
   "scienceplots",                          # for runtime plots
 ]
 
