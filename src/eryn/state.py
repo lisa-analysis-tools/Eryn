@@ -819,29 +819,6 @@ class State(object):
 
         return betas[:, None] * self.log_like + self.log_prior
 
-    """
-    # TODO
-    def __repr__(self):
-        return "State({0}, log_like={1}, blobs={2}, betas={3}, random_state={4})".format(
-            self.coords, self.log_like, self.blobs, self.betas, self.random_state
-        )
-
-    def __iter__(self):
-        temp = (self.coords,)
-        if self.log_like is not None:
-            temp += (self.log_like,)
-
-        if self.blobs is not None:
-            temp += (self.blobs,)
-
-        if self.betas is None:
-            temp += (self.betas,)
-
-        if self.random_state is not None:
-            temp += (self.random_state,)
-        return iter(temp)
-    """
-
 
 
 class ParaState(object):
@@ -1021,26 +998,3 @@ class ParaState(object):
             betas = np.ones_like(self.betas)
 
         return betas * self.log_like + self.log_prior
-
-    """
-    # TODO
-    def __repr__(self):
-        return "State({0}, log_like={1}, blobs={2}, betas={3}, random_state={4})".format(
-            self.coords, self.log_like, self.blobs, self.betas, self.random_state
-        )
-
-    def __iter__(self):
-        temp = (self.coords,)
-        if self.log_like is not None:
-            temp += (self.log_like,)
-
-        if self.blobs is not None:
-            temp += (self.blobs,)
-
-        if self.betas is None:
-            temp += (self.betas,)
-
-        if self.random_state is not None:
-            temp += (self.random_state,)
-        return iter(temp)
-    """

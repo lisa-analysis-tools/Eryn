@@ -32,8 +32,8 @@ the interesting architecture is the sampler/move/backend/state object model.
 | `src/eryn/utils/` | `PeriodicContainer` (periodic wrap/distance), `TransformContainer` (sampling basis -> likelihood basis: fill fixed values, parameter transforms, optional inverses), `PlotContainer` + `plot.py` (corner/trace/tempering/RJ/advanced diagnostic plots), `updates.py` (`Update`, `CompositeUpdate`, `UpdateStep`, `AdjustStretchProposalScale`), `stopping.py` (`Stopping`, `SearchConvergeStopping`; an `AutoCorrelationStop` sketch is commented out inside a string), `utility.py` (`groups_from_inds`, `get_acf`, `get_integrated_act`, evidence estimators, `psrf`). Importing `eryn.utils` imports `plot.py` (matplotlib, corner, pandas, seaborn). |
 | `src/eryn/pbar.py` | `tqdm` progress-bar wrapper (`get_progress_bar`), no-op fallback. |
 | `tests/` | `test_eryn.py`, `test_nsamplers.py`, `test_paraensemble.py`, `test_nuts.py`, `test_eigenaxis.py`, `test_fancy_swap_pairing.py`, `test_priors.py`. CI runs `python -m unittest discover` (`.github/workflows/run-tests.yml`). `test_paraensemble.py` has regression tests for fixed `ParaBackend` bugs (§7). |
-| `examples/` | `Eryn_tutorial.ipynb` (copied into `docs/source/` by `docs/source/conf.py` at docs build), `eryn_group_moves.ipynb` (same file as `docs/source/tutorial/Group_moves.ipynb`), `more_tutorials.ipynb`, plotting scripts, `developing_delayed_rejection*.py` (dev scripts for the non-functional delayed rejection). **`two_models_swap_test.py` is stale**: it imports `BasicSymmetricModelSwapRJMove`, which is commented out of `moves/__init__.py` and whose source file does not exist. |
-| `docs/source/` | Sphinx sources: `index.rst`, `readme.md` (includes the repo `README.md`), API pages `user/{ensemble,state,backend,moves,prior,temper,utils}.rst`, `general/todos.rst` (code TODOs and known issues). `docs/doctrees/` and `docs/_build/` are build output. |
+| `examples/` | `Eryn_tutorial.ipynb` (copied into `docs/source/` by `docs/source/conf.py` at docs build), `eryn_group_moves.ipynb` (`docs/source/tutorial/Group_moves.ipynb` is an older version of it), `more_tutorials.ipynb`, plotting scripts, `developing_delayed_rejection*.py` (dev scripts for the non-functional delayed rejection). **`two_models_swap_test.py` is stale**: it imports `BasicSymmetricModelSwapRJMove`, which is commented out of `moves/__init__.py` and whose source file does not exist. |
+| `docs/source/` | Sphinx sources: `index.rst`, `readme.md` (includes the repo `README.md`), API pages `user/{ensemble,state,backend,moves,prior,temper,utils}.rst`, `general/todos.rst` (code TODOs and known issues). `docs/doctrees/` and `docs/build/` are build output and are not in git. |
 
 ## 3. Core abstractions
 
@@ -115,8 +115,7 @@ construction.
   variant `MultipleTryMoveRJ`; `MTDistGenMove`/`MTDistGenMoveRJ`
   (`mtdistgen.py`/`mtdistgenrj.py`) are the concrete in-model / RJ
   multiple-try distribution-generate moves. Module helpers `logsumexp` and
-  `get_mt_computations` (defined twice; the second definition is the live
-  one).
+  `get_mt_computations`.
 - `DelayedRejection` (`delayedrejection.py`): fallback-proposal wrapper
   for a rejected RJ birth, built by `ReversibleJumpMove.__init__(dr=...)`;
   the `propose()`-time DR branch in `rj.py` raises `NotImplementedError`,
