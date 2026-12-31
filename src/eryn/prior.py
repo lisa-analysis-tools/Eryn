@@ -486,11 +486,12 @@ class ProbDistContainer:
             inds_in = out_inds + (inds,)
 
             # allows for proper adding of quantities to out array
+            # reshape: scipy multivariate distributions drop dimensions of length one
             if len(inds) == 1:
                 adjust_inds = out_inds + (None,)
-                out[inds_in] = prior_i.rvs(size=size)[adjust_inds]
+                out[inds_in] = prior_i.rvs(size=size).reshape(size)[adjust_inds]
             else:
-                out[inds_in] = prior_i.rvs(size=size)
+                out[inds_in] = prior_i.rvs(size=size).reshape(size + (len(inds),))
 
         if self.use_cupy and not self.return_gpu:
             return out.get()

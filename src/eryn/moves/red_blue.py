@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from abc import ABC
 from copy import deepcopy
+import inspect
 import numpy as np
 import warnings
 
@@ -57,7 +58,7 @@ class RedBlueMove(Move, ABC):
         """
 
     @classmethod
-    def get_proposal(self, sample, complement, random, gibbs_ndim=None):
+    def get_proposal(self, sample, complement, random, gibbs_ndim=None, s_inds_all=None):
         """Make a proposal
 
         Args:
@@ -72,6 +73,8 @@ class RedBlueMove(Move, ABC):
                 the true dimension. If given as an array, must have shape ``(ntemps, nwalkers)``.
                 See the tutorial for more information.
                 (default: ``None``)
+            s_inds_all (dict, optional): Keys are ``branch_names``. Values are the ``inds``
+                np.ndarray[ntemps, nwalkers, nleaves_max] of ``sample``. (default: ``None``)
 
         Returns:
             tuple: Tuple contained proposal information.
@@ -115,6 +118,10 @@ class RedBlueMove(Move, ABC):
 
         # Run any move-specific setup.
         self.setup(state.branches)
+
+        # subclasses may have the get_proposal signature from before s_inds_all
+        params = inspect.signature(self.get_proposal).parameters.values()
+        pass_inds = any(p.name == "s_inds_all" or p.kind is p.VAR_KEYWORD for p in params)
 
         # Split the ensemble in half and iterate over these two halves.
         accepted = np.zeros((ntemps, nwalkers), dtype=bool)
@@ -163,11 +170,6 @@ class RedBlueMove(Move, ABC):
                     for name in state.branches
                 }
 
-                # the actual inds for the subset
-                real_inds_subset = {
-                    name: new_inds[name] for name in inds_going_for_proposal
-                }
-
                 # actual coordinates of subset
                 temp_coords = {
                     name: np.take_along_axis(
@@ -198,17 +200,26 @@ class RedBlueMove(Move, ABC):
 
                 # need to trick stretch proposal into using the dimenionality associated
                 # with Gibbs sampling if it is being used
-                gibbs_ndim = 0
-                for brn, ir in zip(branch_names_run, inds_run):
-                    if ir is not None:
-                        gibbs_ndim += ir.sum()
-                    else:
-                        # nleaves * ndim
-                        gibbs_ndim += np.prod(state.branches[brn].shape[-2:])
+                # only the active leaves of the walkers in this split count,
+                # shape (ntemps, nwalkers_here)
+                gibbs_ndim = self.get_gibbs_ndim(
+                    branch_names_run,
+                    inds_run,
+                    {
+                        brn: np.take_along_axis(
+                            inds_going_for_proposal[brn],
+                            all_inds_shaped[:, :, None],
+                            axis=1,
+                        )
+                        for brn in branch_names_run
+                    },
+                    {brn: state.branches[brn].shape[-1] for brn in branch_names_run},
+                )
 
                 # Get the move-specific proposal.
+                proposal_kwargs = {"s_inds_all": new_inds} if pass_inds else {}
                 q, factors = self.get_proposal(
-                    s, c, model.random, gibbs_ndim=gibbs_ndim
+                    s, c, model.random, gibbs_ndim=gibbs_ndim, **proposal_kwargs
                 )
 
                 # account for gibbs sampling
@@ -264,7 +275,7 @@ class RedBlueMove(Move, ABC):
                     branch_supps=new_branch_supps,
                 )
 
-                self.fix_logp_gibbs(branch_names_run, inds_run, logp, real_inds_subset)
+                self.fix_logp_gibbs(branch_names_run, inds_run, logp, new_inds)
 
                 # Compute the lnprobs of the proposed position.
                 logl, new_blobs = model.compute_log_like_fn(
