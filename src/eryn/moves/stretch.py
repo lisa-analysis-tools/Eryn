@@ -11,11 +11,32 @@ try:
 except (ModuleNotFoundError, ImportError):
     pass
 
+import warnings
+
 import numpy as np
 
 from .red_blue import RedBlueMove
 
 __all__ = ["StretchMove"]
+
+# TODO: to be discussed: raise an error instead, and leave these branches to GroupStretchMove?
+# See "Code TODOs" in docs/source/general/todos.rst.
+UNUSED_LEAVES = """
+
+======================================================================
+WARNING: StretchMove on a branch with unused leaves (reversible jump)
+
+The move pairs leaf 1 of a walker with leaf 1 of another walker, leaf 2
+with leaf 2, and so on. These can be different sources, or a leaf that
+is not in use. Most proposals are then poor, and the chain mixes slowly.
+
+Use eryn.moves.GroupStretchMove, and choose for every leaf friends that
+belong to the same source. Check the results of this run with care.
+
+Eryn 1.2.7 and earlier gave WRONG posteriors in this case (too wide, and
+a biased number of leaves), with GroupStretchMove as well.
+======================================================================
+"""
 
 
 class StretchMove(RedBlueMove):
@@ -36,6 +57,10 @@ class StretchMove(RedBlueMove):
     ``(d - 1) log z`` where ``d`` is the number of parameters moved (``nleaves_max * ndim``
     summed over branches, rescaled to the Gibbs dimension when a Gibbs split is active).
     Differences and the result are wrapped when ``periodic`` is set.
+
+    With reversible jump, or whenever a walker has unused leaves, use
+    :class:`eryn.moves.GroupStretchMove`: this move pairs leaves by their position in the array,
+    which may be different sources. It warns about that once.
 
     On a periodic parameter ``x - c`` is known only modulo the period ``P``. The move stretches a
     mathematical lift ``r = delta + k P`` of it (``delta`` the shortest difference, ``|k| <= lift_kmax``) 
@@ -118,6 +143,14 @@ class StretchMove(RedBlueMove):
             self.xp.random.seed(random_seed)
 
         self.return_gpu = return_gpu
+
+    _warned_unused_leaves = False
+
+    def warn_unused_leaves(self):
+        """Say once that this move is a poor choice when walkers have unused leaves."""
+        if not self._warned_unused_leaves:
+            self._warned_unused_leaves = True
+            warnings.warn(UNUSED_LEAVES, stacklevel=2)
 
     def adjust_factors(self, factors, ndims_old, ndims_new):
         """Rescale stretch factors ``(ndims_old - 1) log z`` to ``(ndims_new - 1) log z``.
@@ -461,6 +494,10 @@ class StretchMove(RedBlueMove):
             ValueError: A ``c_all`` value is not a list, or branches have different walker
                 counts.
         """
+
+        if s_inds_all is not None and not self._warned_unused_leaves:
+            if not all(bool(s_inds_all[name].all()) for name in s_all):
+                self.warn_unused_leaves()
 
         # needs to be set before we reach the end
         self.zz = None
