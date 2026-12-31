@@ -239,7 +239,8 @@ class RedBlueMove(Move, ABC):
 
                 # setup supplemental information
                 if state.supplemental is not None:
-                    # TODO: should there be a copy?
+                    # take_along_axis makes new arrays, but the objects in an array of
+                    # objects are shared; see docs/source/general/todos.rst
                     new_supps = BranchSupplemental(
                         state.supplemental.take_along_axis(all_inds_shaped, axis=1),
                         base_shape=(ntemps, nwalkers),

@@ -35,12 +35,6 @@ class GaussianMove(MHMove):
         ValueError: ``cov`` has an invalid shape, ``factor < 1``, or ``mode`` is not
             supported for that covariance form.
 
-    Warning:
-        The diagonal form (a 1D variance vector with more than one entry; unrelated to
-        ``mode="vector"``) currently fails at construction: the helper computes
-        ``np.linalg.cholesky`` of the 1D scale vector, which raises
-        ``numpy.linalg.LinAlgError``. Pass ``np.diag(variances)`` instead.
-
     Example:
         >>> import numpy as np
         >>> from eryn.moves import GaussianMove
@@ -186,11 +180,8 @@ class _isotropic_proposal(object):
     def __init__(self, scale, factor, mode):
         self.index = 0
         self.scale = scale
-        
-        if isinstance(scale, float):
-            self.invscale = 1. / scale
-        else:
-            self.invscale = np.linalg.inv(np.linalg.cholesky(scale))
+        if np.ndim(scale) == 2:
+            np.linalg.cholesky(scale)  # raises if the matrix is not positive definite
 
         if factor is None:
             self._log_factor = None

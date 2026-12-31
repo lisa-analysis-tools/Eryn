@@ -19,8 +19,9 @@ per tracked move with an ``acceptance_fraction`` dataset); datasets ``log_like``
 
 from __future__ import division, print_function
 
-__all__ = ["HDFBackend", "TempHDFBackend", "does_hdf5_support_longdouble"]
+__all__ = ["HDFBackend", "TempHDFBackend"]
 
+import logging
 import os
 import time
 from tempfile import NamedTemporaryFile
@@ -35,26 +36,7 @@ try:
 except ImportError:
     h5py = None
 
-
-# TODO check: keep/remove/document -- emcee leftover; no callers in Eryn or LAT; leaks a temp file
-def does_hdf5_support_longdouble():
-    """Return ``True`` if ``h5py`` can write and read back ``np.longdouble`` data."""
-    if h5py is None:
-        return False
-    with NamedTemporaryFile(
-        prefix="emcee-temporary-hdf5", suffix=".hdf5", delete=False
-    ) as f:
-        f.close()
-
-        with h5py.File(f.name, "w") as hf:
-            g = hf.create_group("group")
-            g.create_dataset("data", data=np.ones(1, dtype=np.longdouble))
-            if g["data"].dtype != np.longdouble:
-                return False
-        with h5py.File(f.name, "r") as hf:
-            if hf["group"]["data"].dtype != np.longdouble:
-                return False
-    return True
+logger = logging.getLogger(__name__)
 
 
 class HDFBackend(Backend):
@@ -188,10 +170,9 @@ class HDFBackend(Backend):
                 )
                 if not lock_like or try_num >= max_tries:
                     raise
-                print(
-                    f"h5 open(mode={mode!r}) lock contention (try {try_num}/{max_tries}): "
-                    f"{type(e).__name__}: {e}",
-                    flush=True,
+                logger.warning(
+                    "The file %s is locked (try %d of %d to open it with mode %r): %s: %s",
+                    self.filename, try_num, max_tries, mode, type(e).__name__, e,
                 )
                 time.sleep(1.0)
 
@@ -627,7 +608,7 @@ class HDFBackend(Backend):
         # make sure branch_names input is a list
         if branch_names is not None:
             if isinstance(branch_names, str):
-                branches_names = [branch_names]
+                branch_names = [branch_names]
 
         branch_names_in = self.branch_names if branch_names is None else branch_names
 
@@ -705,7 +686,7 @@ class HDFBackend(Backend):
 
             except OSError:
                 num_try += 1
-                print(f"Unable to read h5 file {num_try} times.")
+                logger.warning("Could not read the file %s (try %d).", self.filename, num_try)
                 time.sleep(20.0)
 
 
@@ -928,13 +909,12 @@ class HDFBackend(Backend):
         Raises:
             ValueError: A shape mismatch, inconsistent blobs or ``rj_accepted``, or
                 ``moves_accepted_fraction`` when the file tracks no moves.
-            OSError: The file cannot be opened (not a lock error).
-            NameError: A lock-like ``OSError`` reaches the retry handler here (for example
-                after :meth:`open` gave up); the handler's message formats an undefined
-                ``mode``, so this outer loop never retries.
+            OSError: The file cannot be opened. A locked file is waited for, about 17 minutes
+                in all.
         """
         file_opened = False
-        max_tries = 100
+        # open() tries 100 times by itself, one second apart: about 17 minutes in all
+        max_tries = 10
         try_num = 0
         while not file_opened:
             try:
@@ -1053,10 +1033,9 @@ class HDFBackend(Backend):
                 )
                 if not lock_like or try_num >= max_tries:
                     raise
-                print(
-                    f"h5 open(mode={mode!r}) lock contention (try {try_num}/{max_tries}): "
-                    f"{type(e).__name__}: {e}",
-                    flush=True,
+                logger.warning(
+                    "The file %s is locked (try %d of %d to save a step): %s: %s",
+                    self.filename, try_num, max_tries, type(e).__name__, e,
                 )
                 time.sleep(1.0)
 

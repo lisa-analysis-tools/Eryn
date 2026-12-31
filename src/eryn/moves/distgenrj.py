@@ -88,9 +88,8 @@ class DistributionGenerateRJ(ReversibleJumpMove):
         num_decreases = np.sum(change == -1)
         inds_for_change["-1"] = np.zeros((num_decreases, 3), dtype=int)
 
-        # TODO: not loop ? Is it necessary?
-        # TODO: might be able to subtract new inds from old inds type of thing
         # fill the inds_for_change
+        # A loop over all walkers is slow; see docs/source/general/todos.rst
         increase_i = 0
         decrease_i = 0
         for t in range(ntemps):

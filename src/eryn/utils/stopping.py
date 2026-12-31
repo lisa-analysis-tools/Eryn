@@ -138,7 +138,6 @@ class SearchConvergeStopping(Stopping):
 
 """
 class AutoCorrelationStop(Stopping):
-    # TODO: check and doc this
     def __init__(self, autocorr_multiplier=50, verbose=False):
         self.autocorr_multiplier = autocorr_multiplier
         self.verbose = verbose

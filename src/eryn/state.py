@@ -791,12 +791,6 @@ class State(object):
             + self.blobs.shape[1:]
         )
 
-    # TODO check: keep/remove/document -- broken: reads __slots__ (commented out); no callers
-    def copy_into_self(self, state_to_copy):
-        """Copy the ``__slots__`` attributes of ``state_to_copy`` onto this state."""
-        for name in state_to_copy.__slots__:
-            setattr(self, name, getattr(state_to_copy, name))
-
     def get_log_posterior(self, temper: bool = False):
         """Compute the log-posterior ``beta * log_like + log_prior`` of every walker.
 
@@ -818,29 +812,6 @@ class State(object):
             betas = np.ones_like(self.betas)
 
         return betas[:, None] * self.log_like + self.log_prior
-
-    """
-    # TODO
-    def __repr__(self):
-        return "State({0}, log_like={1}, blobs={2}, betas={3}, random_state={4})".format(
-            self.coords, self.log_like, self.blobs, self.betas, self.random_state
-        )
-
-    def __iter__(self):
-        temp = (self.coords,)
-        if self.log_like is not None:
-            temp += (self.log_like,)
-
-        if self.blobs is not None:
-            temp += (self.blobs,)
-
-        if self.betas is None:
-            temp += (self.betas,)
-
-        if self.random_state is not None:
-            temp += (self.random_state,)
-        return iter(temp)
-    """
 
 
 
@@ -931,9 +902,7 @@ class ParaState(object):
             self.blobs = dc(coords.blobs)
             self.betas = dc(coords.betas)
             self.supplemental = dc(coords.supplemental)
-            # self.random_state = dc(coords.random_state)
-            # TODO: check this
-            self.random_state = coords.random_state
+            self.random_state = coords.random_state  # shared, not copied
             return
 
         # protect against simplifying settings
@@ -998,49 +967,3 @@ class ParaState(object):
     def branch_names(self):
         """list of str: Branch names, in insertion order."""
         return list(self.branches.keys())
-
-    # TODO check: keep/remove/document -- broken: reads __slots__ (commented out); no callers
-    def copy_into_self(self, state_to_copy):
-        """Copy the ``__slots__`` attributes of ``state_to_copy`` onto this state."""
-        for name in state_to_copy.__slots__:
-            setattr(self, name, getattr(state_to_copy, name))
-
-    # TODO check: keep/remove/document -- (ngroups, ntemps) betas do not broadcast; no callers
-    def get_log_posterior(self, temper: bool = False):
-        """Compute ``betas * log_like + log_prior`` (``betas = 1`` unless ``temper``).
-
-        As written, ``betas`` of shape ``(ngroups, ntemps)`` multiplies ``log_like`` of
-        shape ``(ngroups, ntemps, nwalkers)`` without a trailing axis, which does not
-        broadcast in general.
-        """
-
-        if temper:
-            betas = self.betas
-
-        else:
-            betas = np.ones_like(self.betas)
-
-        return betas * self.log_like + self.log_prior
-
-    """
-    # TODO
-    def __repr__(self):
-        return "State({0}, log_like={1}, blobs={2}, betas={3}, random_state={4})".format(
-            self.coords, self.log_like, self.blobs, self.betas, self.random_state
-        )
-
-    def __iter__(self):
-        temp = (self.coords,)
-        if self.log_like is not None:
-            temp += (self.log_like,)
-
-        if self.blobs is not None:
-            temp += (self.blobs,)
-
-        if self.betas is None:
-            temp += (self.betas,)
-
-        if self.random_state is not None:
-            temp += (self.random_state,)
-        return iter(temp)
-    """

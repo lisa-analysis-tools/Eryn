@@ -8,8 +8,7 @@ Eryn (`src/eryn/`, package `eryn`) is a general-purpose MCMC sampler library:
 ensemble (affine-invariant, emcee-style) sampling with optional parallel
 tempering, reversible-jump (trans-dimensional / variable-source-count)
 moves, multiple-try moves, eigen-axis and ridge-Gibbs moves, and a
-vectorized NUTS implementation. Delayed rejection is wired into the
-reversible-jump move but not functional (see §7). It is the sampling engine
+vectorized NUTS implementation. It is the sampling engine
 LISAanalysistools' global-fit layer runs on. Unlike the other LISA Analysis
 Tools repos it ships **no compiled code of its own**: it is pure
 Python/NumPy, with an optional CuPy path in several classes and a GPU
@@ -32,8 +31,8 @@ the interesting architecture is the sampler/move/backend/state object model.
 | `src/eryn/utils/` | `PeriodicContainer` (periodic wrap/distance), `TransformContainer` (sampling basis -> likelihood basis: fill fixed values, parameter transforms, optional inverses), `PlotContainer` + `plot.py` (corner/trace/tempering/RJ/advanced diagnostic plots), `updates.py` (`Update`, `CompositeUpdate`, `UpdateStep`, `AdjustStretchProposalScale`), `stopping.py` (`Stopping`, `SearchConvergeStopping`; an `AutoCorrelationStop` sketch is commented out inside a string), `utility.py` (`groups_from_inds`, `get_acf`, `get_integrated_act`, evidence estimators, `psrf`). Importing `eryn.utils` imports `plot.py` (matplotlib, corner, pandas, seaborn). |
 | `src/eryn/pbar.py` | `tqdm` progress-bar wrapper (`get_progress_bar`), no-op fallback. |
 | `tests/` | `test_eryn.py`, `test_nsamplers.py`, `test_paraensemble.py`, `test_nuts.py`, `test_eigenaxis.py`, `test_fancy_swap_pairing.py`, `test_priors.py`. CI runs `python -m unittest discover` (`.github/workflows/run-tests.yml`). `test_paraensemble.py` has regression tests for fixed `ParaBackend` bugs (§7). |
-| `examples/` | `Eryn_tutorial.ipynb` (copied into `docs/source/` by `docs/source/conf.py` at docs build), `eryn_group_moves.ipynb` (same file as `docs/source/tutorial/Group_moves.ipynb`), `more_tutorials.ipynb`, plotting scripts, `developing_delayed_rejection*.py` (dev scripts for the non-functional delayed rejection). **`two_models_swap_test.py` is stale**: it imports `BasicSymmetricModelSwapRJMove`, which is commented out of `moves/__init__.py` and whose source file does not exist. |
-| `docs/source/` | Sphinx sources: `index.rst`, `readme.md` (includes the repo `README.md`), API pages `user/{ensemble,state,backend,moves,prior,temper,utils}.rst`, `general/todos.rst` (code TODOs and known issues). `docs/doctrees/` and `docs/_build/` are build output. |
+| `examples/` | `Eryn_tutorial.ipynb` (copied into `docs/source/` by `docs/source/conf.py` at docs build), `eryn_group_moves.ipynb` (`docs/source/tutorial/Group_moves.ipynb` is an older version of it), `more_tutorials.ipynb`, plotting scripts. |
+| `docs/source/` | Sphinx sources: `index.rst`, `readme.md` (includes the repo `README.md`), API pages `user/{ensemble,state,backend,moves,prior,temper,utils}.rst`, `general/todos.rst` (code TODOs and known issues). `docs/doctrees/` and `docs/build/` are build output and are not in git. |
 
 ## 3. Core abstractions
 
@@ -115,12 +114,7 @@ construction.
   variant `MultipleTryMoveRJ`; `MTDistGenMove`/`MTDistGenMoveRJ`
   (`mtdistgen.py`/`mtdistgenrj.py`) are the concrete in-model / RJ
   multiple-try distribution-generate moves. Module helpers `logsumexp` and
-  `get_mt_computations` (defined twice; the second definition is the live
-  one).
-- `DelayedRejection` (`delayedrejection.py`): fallback-proposal wrapper
-  for a rejected RJ birth, built by `ReversibleJumpMove.__init__(dr=...)`;
-  the `propose()`-time DR branch in `rj.py` raises `NotImplementedError`,
-  so it never runs. Not exported from `eryn.moves`.
+  `get_mt_computations`.
 - `CombineMove` (`combine.py`): runs a list of moves in sequence within
   one proposal slot; each sub-move does its own accept/reject and swaps.
 - `TemperatureControl` (`tempering.py`): not a `Move` subclass; a tempered
@@ -398,14 +392,9 @@ does).
   (malformed 5-D coords, dict `groups_running`, squeezed `betas`); they are
   fixed and regression-tested (`tests/test_paraensemble.py::
   ParaBackendSampleRetrievalTest`).
-- **`ParaBackend.get_gelman_rubin_convergence_diagnostic` is broken**: it
-  reads `self.branch_names`, `self.ndims` and `self.get_inds`, which
-  `ParaBackend` does not have, so it raises `AttributeError`.
-- **Delayed rejection is wired but not implemented**:
-  `ReversibleJumpMove.__init__` builds a `DelayedRejection` wrapper when
-  `dr=` is set (`EnsembleSampler(dr_moves=...)` passes it to the default RJ
-  move), but `rj.py`'s `propose()` raises `NotImplementedError` on that
-  branch; do not pass `dr_moves`.
+- **`dr_moves`, `dr` and `dr_max_iter` do nothing**: they were for delayed
+  rejection, which was never finished. The arguments keep their places; a value
+  for the first two raises `NotImplementedError`.
 - **`CombineMove.accepted` getter raises `AttributeError`** (it reads a
   `_accepted` attribute nothing sets). LAT `globalfit/recipe.py` relies on
   this: it tests `hasattr(combined, "accepted")` before setting the
@@ -429,11 +418,10 @@ does).
   (a one-rung control in the stock fits) and resumes from
   `GFHDFBackend.get_last_sample()`, whose `get_a_sample` wraps Eryn's.
 - **`EnsembleSampler` getters copy `Backend` docstrings at import**
-  (`get_chain.__doc__ = Backend.get_chain.__doc__`, ...); `get_log_like`
-  is assigned the `get_log_prior` docstring by mistake.
-- **`sample(skip_initial_state_check=False)` raises `AttributeError`** (it
-  reads `state.coords`, which `State` does not define). The default `True`
-  skips the check.
+  (`get_chain.__doc__ = Backend.get_chain.__doc__`, ...).
+- **`sample(skip_initial_state_check=False)`** refuses walkers that are not linearly
+  independent, over the parameters of all branches together. The default `True` skips the
+  check.
 - **Blobs are limited to one column**: `compute_log_like` reshapes the
   blobs to `(ntemps, nwalkers)`.
 - **RJ + `StretchMove` is a documented foot-gun, not a hard error**: the
@@ -467,8 +455,8 @@ does).
   `Backend.get_evidence_estimate(method="stepping-stone")` and
   `plot_logl_betas`; the LAT stock fits do not reach it (engine `ntemps`
   = 1, plots `["base"]`).
-- **`AdjustStretchProposalScale` raises `AttributeError` on every call**
-  with an `EnsembleSampler` (it reads `sampler._moves`).
+- **`AdjustStretchProposalScale` uses the stored steps only**: calls during burn-in, when
+  nothing is stored, change nothing.
 - **Tempering `fancy_swap` recomputes the likelihood on every swap**
   (`TemperatureControl.perform_fancy_swap_acceptance_fraction` calls
   `compute_log_like`); far more expensive than the default cached-value

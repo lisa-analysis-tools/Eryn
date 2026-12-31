@@ -10,6 +10,8 @@ estimates, Gelman-Rubin). :class:`~eryn.backends.HDFBackend` subclasses it to st
 same layout in an HDF5 file.
 """
 
+import logging
+
 import numpy as np
 
 from ..state import State
@@ -21,6 +23,8 @@ from ..utils.utility import (
 )
 
 __all__ = ["Backend"]
+
+logger = logging.getLogger(__name__)
 
 
 class Backend(object):
@@ -446,7 +450,7 @@ class Backend(object):
         # make sure branch_names input is a list
         if branch_names is not None:
             if isinstance(branch_names, str):
-                branches_names = [branch_names]
+                branch_names = [branch_names]
 
         branch_names_in = self.branch_names if branch_names is None else branch_names
         # prepare chain for output
@@ -1363,8 +1367,9 @@ class Backend(object):
             out_info["ac_burn"] = int(2 * np.max(list(tau.values())))
             out_info["ac_thin"] = int(0.5 * np.min(list(tau.values())))
         except Exception as e:
-            print(
-                f"Failed to calculate the autocorrelation length. Will not output this piece of information. \n\n Actual error: [{e}]"
+            logger.warning(
+                "Failed to calculate the autocorrelation length. Will not output this piece of "
+                "information. Actual error: [%s]", e
             )
             out_info["ac_thin"] = 1
             out_info["ac_burn"] = 1

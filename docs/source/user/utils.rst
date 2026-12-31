@@ -89,10 +89,6 @@ Composite Update Base Classes
 Implemented Update Functions
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-As written, :class:`~eryn.utils.AdjustStretchProposalScale` raises ``AttributeError`` on
-every call with an :class:`~eryn.ensemble.EnsembleSampler`, because it reads
-``sampler._moves`` (the sampler attribute is ``moves``); see the Note in its docstring.
-
 .. autoclass:: eryn.utils.AdjustStretchProposalScale
     :members:
     :show-inheritance:

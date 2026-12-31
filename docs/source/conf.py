@@ -23,6 +23,7 @@ dir_path = os.path.dirname(os.path.realpath(__file__)) + "/../../"
 
 import shutil
 
+# The only copy in the repository is the one in examples/.
 shutil.copy(
     dir_path + "examples/Eryn_tutorial.ipynb",
     dir_path + "docs/source/Eryn_tutorial.ipynb",
