@@ -2,17 +2,19 @@
 build-backend = "uv_build"
 
 requires = [
-  "uv-build>=0.8.17,<0.9",
+  "uv-build>=0.13,<0.15", # older ones write GNU tar headers, which PyPI will refuse
 ]
 
 [project]
 name = "eryn"
 
-version = "1.2.6"
+version = "1.3.0b1"
 
 description = "Eryn: an omni-MCMC sampling package."
 
 readme = "README.md"
+
+license-files = ["LICENSE"]
 
 authors = [
   { name = "Michael Katz", email = "mikekatz04@gmail.com" },
@@ -29,11 +31,11 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
 ]
 
 dependencies = [
   "exceptiongroup; python_version<'3.11'", # To access ExceptionGroup with Python 3.9 and 3.10
-  "gpubackendtools",                       # GBT backend registry: numpy/cupy access for paraensemble
   "h5py",
   "jsonschema",                            # To validate content of file registry
   "matplotlib",
@@ -50,7 +52,6 @@ dependencies = [
   "scipy",
   "tqdm",
   "wrapt",
-  "pytest>=9.1.1",
 ]
 
 optional-dependencies.doc = [
@@ -66,15 +67,22 @@ optional-dependencies.doc = [
   "corner"
 ]
 
+# The deprecated ParaEnsembleSampler takes its array module (NumPy or CuPy) from there. Not a
+# requirement of Eryn: it needs Python 3.12, and has no wheels for Windows and Intel Macs.
+optional-dependencies.gpu = [
+  "gpubackendtools>=0.2.0b1",
+]
+
 optional-dependencies.testing = [
   "matplotlib",
   "corner",
   "chainconsumer",
+  "pytest",
   "scienceplots",                          # for runtime plots
 ]
 
 [tool.pyproject-fmt]
-max_supported_python = "3.13"
+max_supported_python = "3.14"
 
 # Eryn modernization (2026-06-04): ruff config landed as part of the
 # modernization sprint. line-length 100 matches the punch list; target

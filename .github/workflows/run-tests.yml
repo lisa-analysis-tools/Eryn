@@ -54,8 +54,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '${{ matrix.python-version }}'
-      # dev needs a GPUBackendTools that is not on PyPI yet
+      # For the tests of the deprecated ParaEnsembleSampler, which are skipped without it. It is
+      # not on PyPI yet in the version needed, and needs Python 3.12.
       - name: Install GPUBackendTools from source
+        if: matrix.python-version != '3.10' && matrix.python-version != '3.11'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q gfortran liblapacke-dev pkg-config
