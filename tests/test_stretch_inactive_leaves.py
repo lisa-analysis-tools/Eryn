@@ -8,6 +8,7 @@ slots active).
 """
 
 import unittest
+import warnings
 
 import numpy as np
 
@@ -126,6 +127,44 @@ class StretchInactiveLeavesTest(unittest.TestCase):
         self.assertLess(abs(leaves[:, 0].var() - 1.0), 0.15)
         self.assertLess(abs(leaves[:, 1].mean() - np.pi), 0.1)
         self.assertLess(abs(leaves[:, 1].var() - 0.8**2), 0.1)
+
+
+class UnusedLeavesWarningTest(unittest.TestCase):
+    """The plain stretch says so when a walker has unused leaves, and points to the group stretch."""
+
+    priors = StretchInactiveLeavesTest.gauss_priors
+
+    def warned(self, move, n_active):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            sample_active(move, n_active, gaussian_log_like, self.priors, np.zeros(2), steps=5,
+                          burn=0)
+        return [str(w.message) for w in caught if "unused leaves" in str(w.message)]
+
+    def test_once_with_unused_leaves(self):
+        said = self.warned(StretchMove(live_dangerously=True), 1)
+        self.assertEqual(len(said), 1)
+        self.assertIn("GroupStretchMove", said[0])
+
+    def test_silent_with_every_leaf_in_use(self):
+        self.assertEqual(self.warned(StretchMove(live_dangerously=True), NSLOTS), [])
+
+    def test_group_stretch_is_silent(self):
+        self.assertEqual(self.warned(PoolGroupStretch(nfriends=1), 1), [])
+
+    def test_when_a_reversible_jump_sampler_is_built(self):
+        def build(moves):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                EnsembleSampler(
+                    NWALKERS, 2, gaussian_log_like, self.priors, branch_names=["leaf"],
+                    nleaves_max={"leaf": NSLOTS}, nleaves_min={"leaf": 0}, moves=moves,
+                    rj_moves=True, vectorize=True, provide_groups=True,
+                )
+            return [str(w.message) for w in caught if "unused leaves" in str(w.message)]
+
+        self.assertEqual(len(build(StretchMove(live_dangerously=True))), 1)
+        self.assertEqual(build(PoolGroupStretch(nfriends=1)), [])
 
 
 if __name__ == "__main__":
