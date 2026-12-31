@@ -16,8 +16,12 @@ from itertools import count
 from typing import Callable
 
 import numpy as np
-from gpubackendtools import get_backend, get_first_backend
-from gpubackendtools.exceptions import GPUBACKENDTOOLSException
+
+try:
+    from gpubackendtools import get_backend, get_first_backend
+    from gpubackendtools.exceptions import GPUBACKENDTOOLSException
+except ImportError:  # optional, and this deprecated sampler is all that needs it
+    get_backend = get_first_backend = None
 
 from .backends.parabackend import ParaBackend
 from .ensemble import EnsembleSampler
@@ -391,7 +395,14 @@ class ParaEnsembleSampler(EnsembleSampler):
         the first available CUDA backend (``gbt_cuda13x``, then ``gbt_cuda12x``,
         then ``gbt_cuda11x``). Default is CPU. Raises ``ValueError`` for a non-str
         or jax backend, an unavailable backend, or ``gpu`` with a non-CUDA backend.
+        Raises ``ImportError`` without ``gpubackendtools``.
         """
+        if get_backend is None:
+            raise ImportError(
+                "ParaEnsembleSampler takes its array module from gpubackendtools: "
+                "pip install \"eryn[gpu]\". It is deprecated; EnsembleSampler(nsamplers=...) "
+                "replaces it and needs nothing else."
+            )
         if force_backend is not None:
             if not isinstance(force_backend, str):
                 raise ValueError(
