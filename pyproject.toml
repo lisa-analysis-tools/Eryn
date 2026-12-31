@@ -2,7 +2,7 @@
 build-backend = "uv_build"
 
 requires = [
-  "uv-build>=0.8.17,<0.9",
+  "uv-build>=0.13,<0.15", # older ones write GNU tar headers, which PyPI will refuse
 ]
 
 [project]

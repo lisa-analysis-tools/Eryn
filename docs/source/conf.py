@@ -9,6 +9,7 @@
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
+import importlib.metadata
 import os
 import sys
 
@@ -17,7 +18,7 @@ copyright = "2021, Michael Katz and Nikos Karnesis"
 author = "Michael Katz and Nikos Karnesis"
 
 # The full version, including alpha/beta/rc tags
-release = "0.0.1"
+release = importlib.metadata.version("eryn")
 
 dir_path = os.path.dirname(os.path.realpath(__file__)) + "/../../"
 
