@@ -637,9 +637,7 @@ class EnsembleSampler(object):
             # warn if base stretch is used
             for move in self.moves:
                 if type(move) == StretchMove:
-                    warnings.warn(
-                        "If using revisible jump, using the Stretch Move for in-model proposals is not advised. It will run and work, but it will not be using the correct complientary group of parameters meaning it will most likely be very inefficient."
-                    )
+                    move.warn_unused_leaves()
 
         # make sure moves have temperature module
         if self.temperature_control is not None:
@@ -1908,30 +1906,6 @@ class EnsembleSampler(object):
             ll[inds_fix_zeros] = self.fill_zero_leaves_val
 
             blobs_out = None
-
-        if False:  # self.provide_supplemental:
-            # TODO: need to think about how to return information, we may need to add a function to do that
-            if branch_supps is not None:
-                for name_i, name in enumerate(branch_supps):
-                    if branch_supps[name] is not None:
-                        # TODO: better way to do this? limit to
-                        if "inds_keep" in branch_supps[name]:
-                            inds_back = branch_supps[name][:]["inds_keep"]
-                            inds_back2 = branch_supps_in[name]["inds_keep"]
-                        else:
-                            inds_back = inds_copy[name]
-                            inds_back2 = slice(None)
-                        try:
-                            branch_supps[name][inds_back] = {
-                                key: branch_supps_in_2[name_i][key][inds_back2]
-                                for key in branch_supps_in_2[name_i]
-                            }
-                        except ValueError:
-                            breakpoint()
-                            branch_supps[name][inds_back] = {
-                                key: branch_supps_in_2[name_i][key][inds_back2]
-                                for key in branch_supps_in_2[name_i]
-                            }
 
         if np.any(np.isnan(ll)):
             raise ValueError("The likelihood function is returning Nan.")

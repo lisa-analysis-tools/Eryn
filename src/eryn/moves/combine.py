@@ -140,8 +140,8 @@ class CombineMove(Move):
         Returns:
             tuple[:class:`eryn.state.State`, np.ndarray]: ``(state, accepted)``: the state
             after the last sub-move and the element-wise sum of the sub-moves' ``accepted``
-            arrays, shape ``(ntemps, nwalkers)`` (an OR when they are boolean, since the
-            first array's dtype is kept).
+            arrays, shape ``(ntemps, nwalkers)`` (an OR when all
+            of them are boolean).
         """
 
         # prepare for verbosity if needed
@@ -163,6 +163,7 @@ class CombineMove(Move):
             if accepted_out is None:
                 accepted_out = accepted.copy()
             else:
-                accepted_out += accepted
+                # not in place: the moves may count in different types
+                accepted_out = accepted_out + accepted
 
         return state, accepted_out
