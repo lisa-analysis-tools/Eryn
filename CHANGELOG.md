@@ -19,7 +19,7 @@ it is not the first author of the package.
 - **Did you write a `GroupStretchMove` of your own, with friends that a new leaf gets by where it was
   born?** With births and deaths the posterior then comes out too wide, also with `freeze_after`. It is a
   small effect when the friends cover the whole posterior of a source. In a test where they cover half of
-  it, the variance was 1.13 instead of 1. `NearestGroupStretchMove` does not have it.
+  it, the variance was 1.13 instead of 1. `NearestGroupStretchMove` does not have it. (#62)
 - **Priors have moved to `eryn.priors`.** `eryn.prior` still works and gives a `DeprecationWarning`.
 - **New HDF5 files have one more axis,** for the independent samplers. The getters of the backend
   give the same shapes as before. Files of 1.2 can be read and continued.
@@ -35,7 +35,7 @@ it is not the first author of the package.
 - `eryn.priors`: more distributions, joint priors and priors that depend on other parameters.
   (`coen-rondeel`)
 - `NearestGroupStretchMove`: a stretch move for reversible jump that is ready to use. Name the parameters
-  that tell your sources apart, with a scale for each.
+  that tell your sources apart, with a scale for each. (#62)
 - `GroupStretchMove` can stop updating its groups after some time. (`karnesis`)
 - `TransformContainer` can also go back, from the parameters of the likelihood to those of the
   sampler.
