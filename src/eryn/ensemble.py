@@ -629,9 +629,7 @@ class EnsembleSampler(object):
             # warn if base stretch is used
             for move in self.moves:
                 if type(move) == StretchMove:
-                    warnings.warn(
-                        "If using revisible jump, using the Stretch Move for in-model proposals is not advised. It will run and work, but it will not be using the correct complientary group of parameters meaning it will most likely be very inefficient."
-                    )
+                    move.warn_unused_leaves()
 
         # make sure moves have temperature module
         if self.temperature_control is not None:
