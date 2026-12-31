@@ -13,6 +13,8 @@ it is not the first author of the package.
   posteriors came out too wide in every release so far, and the number of leaves was biased. Run them
   again. A unit Gaussian with one of four slots in use had the variance 2.54. This correction is in
   1.2.8 as well. (#56)
+- **`StretchMove` now warns when a walker has unused leaves,** and names `GroupStretchMove` as the move to
+  use. It gives the right answer now, but it pairs leaves by their position, so it is slow there. (#56)
 - **Priors have moved to `eryn.priors`.** `eryn.prior` still works and gives a `DeprecationWarning`.
 - **New HDF5 files have one more axis,** for the independent samplers. The getters of the backend
   give the same shapes as before. Files of 1.2 can be read and continued.
