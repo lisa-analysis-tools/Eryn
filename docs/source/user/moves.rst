@@ -106,6 +106,40 @@ place of the live complementary ensemble. This keeps the stretch proposal usable
 reversible jump; :class:`~eryn.ensemble.EnsembleSampler` warns when a plain
 :class:`~eryn.moves.StretchMove` is combined with reversible jump.
 
+:class:`~eryn.moves.NearestGroupStretchMove` is ready to use. It needs the parameters that tell
+the sources of a branch apart, with a scale for each: about three times the width of the posterior
+of one source, and well below the distance between two sources. The scale changes the speed, not
+the result. Here are two pulses in noise, with an unknown number of pulses. Parameter 1 is the time
+of a pulse:
+
+.. code-block:: python
+
+    import numpy as np
+    from eryn.ensemble import EnsembleSampler
+    from eryn.moves import NearestGroupStretchMove
+    from eryn.priors import ProbDistContainer, UniformDistribution
+    from eryn.state import State
+
+    t = np.linspace(0, 10, 100)
+    pulses = lambda p: sum(a * np.exp(-((t - t0) ** 2) / 0.1) for a, t0 in p)
+    data = pulses([(5, 3), (5, 7)]) + np.random.randn(100)
+    log_like = lambda p: -0.5 * np.sum((data - pulses(p)) ** 2)
+    priors = {"pulse": ProbDistContainer({0: UniformDistribution(1, 10), 1: UniformDistribution(0, 10)})}
+
+    move = NearestGroupStretchMove({"pulse": {1: 0.3}}, freeze_after=1000)
+    sampler = EnsembleSampler(
+        20, 2, log_like, priors, branch_names=["pulse"], nleaves_max={"pulse": 5},
+        nleaves_min={"pulse": 1}, moves=move, rj_moves=True, tempering_kwargs=dict(ntemps=4),
+    )
+    start = State({"pulse": priors["pulse"].rvs(size=(4, 20, 5))},
+                  inds={"pulse": np.tile(np.arange(5) < 1, (4, 20, 1))})
+    sampler.run_mcmc(start, 2000, burn=1000)
+
+``freeze_after=1000`` stops the updates of the friends at the end of the burn-in, so that they
+cannot leave a bias in the samples that are stored. To choose the friends in another way, write a subclass of
+:class:`~eryn.moves.GroupStretchMove`, and read first in :class:`~eryn.moves.GroupMove` which
+choices keep the posterior right.
+
 Group Parent Class
 ^^^^^^^^^^^^^^^^^^^^^^^
 .. autoclass:: eryn.moves.GroupMove
@@ -115,6 +149,10 @@ Group Parent Class
 
 Implemented Group Moves
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. autoclass:: eryn.moves.NearestGroupStretchMove
+    :members:
+    :show-inheritance:
 
 .. autoclass:: eryn.moves.GroupStretchMove
     :members:
