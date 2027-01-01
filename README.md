@@ -2,7 +2,7 @@
 
 Eryn is an advanced MCMC sampler. It has the capability to run with parallel tempering, multiple model types, and unknown counts within each model type using Reversible Jump MCMC techniques. It can also advance many fully independent sampler runs at once (the optional `nsamplers` axis on the Ensemble Sampler), batching their likelihood and prior evaluations into single calls to keep a GPU busy. Eryn is heavily based on [emcee](https://emcee.readthedocs.io/en/stable/). The `emcee` base structure with the Ensemble Sampler, State objects, proposal setup, and storage backends is carried over into Eryn with small changes to account for the increased complexity. In a simple sense, Eryn is an advanced (and slightly more complicated) version of `emcee`. 
 
-If you use Eryn in your publication, please cite the paper [arXiv:2303.02164](https://arxiv.org/abs/2303.02164), its [zenodo](https://zenodo.org/records/17162828), and [emcee](https://emcee.readthedocs.io/en/stable/). The documentation for Eryn can be found here: [lisa-analysis-tools.github.io/Eryn](https://lisa-analysis-tools.github.io/Eryn). You will find the code on Github: [github.com/lisa-analysis-tools/Eryn](https://github.com/lisa-analysis-tools/Eryn). 
+If you use Eryn in your publication, please cite the paper [arXiv:2303.02164](https://arxiv.org/abs/2303.02164), its [zenodo](https://doi.org/10.5281/zenodo.7688361), and [emcee](https://emcee.readthedocs.io/en/stable/). The documentation for Eryn can be found here: [lisa-analysis-tools.github.io/Eryn](https://lisa-analysis-tools.github.io/Eryn). You will find the code on Github: [github.com/lisa-analysis-tools/Eryn](https://github.com/lisa-analysis-tools/Eryn). 
 
 ## Getting Started
 
