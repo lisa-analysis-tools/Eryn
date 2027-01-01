@@ -288,11 +288,7 @@ class EnsembleSampler(object):
         When ``backend`` is already initialized (for example an existing HDF5 file), the
         sampler checks it against the configuration and resumes: the random state is read
         from the backend and the last stored sample becomes the default starting point, so
-        ``run_mcmc(None, nsteps)`` continues the chain. As written this fails for
-        untempered runs: the backend never writes ``betas`` there, but the restored
-        :class:`~eryn.state.State` still carries the (zero or uninitialized) stored rows,
-        and :meth:`sample` then assigns them to a ``None`` temperature control
-        (``AttributeError``).
+        ``run_mcmc(None, nsteps)`` continues the chain.
 
     Example:
         >>> import numpy as np
@@ -1073,8 +1069,7 @@ class EnsembleSampler(object):
                 ``nsamplers``; a NaN or infinite initial ``log_like`` / ``log_prior`` on a
                 running sampler; or ``thin_by <= 0``.
             AttributeError: The state carries ``betas`` while the sampler is untempered
-                (``temperature_control`` is ``None``), as for a state restored from an
-                untempered backend.
+                (``temperature_control`` is ``None``).
         """
         if iterations is None and store:
             raise ValueError("'store' must be False when 'iterations' is None")

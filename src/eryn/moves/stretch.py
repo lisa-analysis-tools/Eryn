@@ -62,9 +62,9 @@ class StretchMove(RedBlueMove):
     summed over branches, rescaled to the Gibbs dimension when a Gibbs split is active).
     Differences and the result are wrapped when ``periodic`` is set.
 
-    With reversible jump, or whenever a walker has unused leaves, use
-    :class:`eryn.moves.NearestGroupStretchMove`: this move pairs leaves by their position in the
-    array, which may be different sources. It warns about that once.
+    With births and deaths (reversible jump), or whenever a walker has unused leaves, use
+    :class:`eryn.moves.NearestGroupStretchMove`: this move pairs leaves by their number, and these may
+    be different sources. It warns about that once. The page :ref:`group-moves` says more.
 
     On a periodic parameter ``x - c`` is known only modulo the period ``P``. The move stretches a
     mathematical lift ``r = delta + k P`` of it (``delta`` the shortest difference, ``|k| <= lift_kmax``) 

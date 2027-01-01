@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Stretch moves with a stationary complement.
+"""Stretch moves whose partner comes from a copy of the ensemble that stands still.
 
-:class:`GroupStretchMove` is the base for a choice of friends of your own.
-:class:`NearestGroupStretchMove` is ready to use.
+:class:`NearestGroupStretchMove` is ready to use. :class:`GroupStretchMove` is the base class for a
+rule of your own.
 """
 try:
     import cupy as xp
@@ -18,23 +18,24 @@ __all__ = ["GroupStretchMove", "NearestGroupStretchMove"]
 
 
 class GroupStretchMove(GroupMove, StretchMove):
-    """Stretch proposal whose complement comes from a stationary group.
+    """Base class of stretch moves whose partner comes from a copy of the ensemble that stands still.
 
-    Uses the stretch math of :class:`~eryn.moves.StretchMove` (``y = c + z (x - c)``,
-    log factor ``(d - 1) log z``), but the complement point ``c`` of each walker comes from
-    :meth:`~eryn.moves.GroupMove.find_friends` (a stationary group refreshed every
-    ``n_iter_update`` calls) rather than from the live ensemble, and all walkers move at
-    once. This makes a stretch-like proposal usable alongside reversible jump.
+    Like :class:`~eryn.moves.StretchMove`, it proposes ``y = c + z (x - c)`` for a leaf ``x`` (one source
+    of the model) and a random number ``z``. But ``c`` is not the same leaf of another walker. It is a
+    **friend**: a member of the **group**, which is a copy of the leaves that is made again only every
+    ``n_iter_update`` calls. So it can be used with births and deaths (reversible jump), where the
+    same source can have another leaf number in every walker. All walkers move at once.
 
-    The class is still abstract: a subclass implements
-    :meth:`~eryn.moves.GroupMove.setup_friends` and
-    :meth:`~eryn.moves.GroupMove.find_friends`. :class:`NearestGroupStretchMove` is ready to use.
+    This class does not say how the friend is chosen. To use the move, take
+    :class:`NearestGroupStretchMove`; the page :ref:`group-moves` says when and how. For a rule of your
+    own, write a subclass with :meth:`~eryn.moves.GroupMove.setup_friends`, which makes the group, and
+    :meth:`~eryn.moves.GroupMove.find_friends`, which returns a friend for each leaf.
 
-    The stretch factor :math:`z^{N-1}` is the full acceptance factor only if the friend
-    of each leaf is chosen independently of the current position of that leaf. See
-    :class:`GroupMove` for how the friends should be set up, how often updating them
-    (``n_iter_update``) can bias the posterior, and ``freeze_after``, which makes the
-    move exact after burn-in.
+    The acceptance has the factor :math:`z^{d-1}`, where ``d`` is the number of parameters that move.
+    This is the whole factor only if the friend of a leaf does not depend on the present position of
+    the leaf. Read in :class:`GroupMove` which rules keep the posterior right. If all you want is
+    another probability for the friends, it is easier and safer to override
+    :meth:`NearestGroupStretchMove.friend_log_prob`, where the class works out the missing factor.
 
     Periodic parameters use the randomized lift of :class:`~eryn.moves.StretchMove`, which keeps
     detailed balance across the boundary.
@@ -45,7 +46,7 @@ class GroupStretchMove(GroupMove, StretchMove):
         lift_kmax (int, optional): For periodic parameters: most extra turns a lift may take.
             Default ``2``.
         **kwargs: Passed whole to BOTH the :class:`~eryn.moves.GroupMove` constructor
-            (``nfriends``, ``n_iter_update``, ``live_dangerously``) and the
+            (``nfriends``, ``n_iter_update``, ``freeze_after``, ``live_dangerously``) and the
             :class:`~eryn.moves.StretchMove` constructor (``a``, ``return_gpu``,
             ``random_seed``, plus the :class:`~eryn.moves.RedBlueMove` keywords); each
             ignores what it does not use, and both reach :class:`~eryn.moves.Move`
@@ -59,7 +60,7 @@ class GroupStretchMove(GroupMove, StretchMove):
 
             class RandomFriends(GroupStretchMove):
                 def setup_friends(self, branches):
-                    # snapshot of the current coordinates
+                    # the group: a copy of all positions
                     self.friends = {n: b.coords.copy() for n, b in branches.items()}
 
                 def find_friends(self, name, s, s_inds=None, branch_supps=None):
@@ -87,7 +88,7 @@ class GroupStretchMove(GroupMove, StretchMove):
     ):
         """Generate a group-stretch proposal for all walkers.
 
-        For each branch, the complement comes from :meth:`choose_c_vals` (that is,
+        For each branch, the friends come from :meth:`choose_c_vals` (that is,
         :meth:`~eryn.moves.GroupMove.find_friends`) and the new points from
         :meth:`~eryn.moves.StretchMove.get_new_points`, so every branch of a walker shares
         one stretch factor ``z``.
@@ -198,50 +199,65 @@ class GroupStretchMove(GroupMove, StretchMove):
 
 
 class NearestGroupStretchMove(GroupStretchMove):
-    r"""Group stretch, ready to use: the friends of a leaf are the leaves of the group near it.
+    r"""Stretch move for an unknown number of sources: each leaf jumps along the line to a near friend.
 
-    Made for reversible jump, where the leaves of a branch are sources in any order. Give for each
-    branch the parameters that tell its sources apart, with a scale for each. The move keeps a copy
-    of all leaves in use (the group). At every step each leaf ``x`` draws one friend ``c`` from the
-    group, at its own temperature and from the other walkers, with the probability
+    A **leaf** is one source of the model. With births and deaths (reversible jump) the same source
+    can have another leaf number in every walker, and the partner that
+    :class:`~eryn.moves.StretchMove` takes is then often another source. This move keeps a copy of all
+    leaves in use, the **group**, which stands still. At every step each leaf ``x`` draws one member
+    ``c`` of the group, its **friend**, and the new point is ``y = c + z (x - c)``. You name for each branch
+    the parameters that tell its sources apart, with a scale ``s`` for each. Near members are drawn
+    more often, with the probability
 
     .. math::
 
         w(c | x) \propto \exp\left(-\frac{1}{2} \sum_i \left(\frac{x_i - c_i}{s_i}\right)^2\right),
 
-    and is stretched along the line through ``c`` to ``y``. The friend depends on where the leaf is.
-    From ``y`` the same friend would be drawn with another probability, so the acceptance is
-    multiplied by ``w(c | y) / w(c | x)`` for every leaf that moves. The posterior is then right
-    as long as the group stands still, for any scales, and also with births, deaths and temperature
-    swaps: a leaf carries no list of friends that would have to come from somewhere at its birth.
+    divided by the sum over the group. Friends are at the same temperature as the leaf, and come from
+    other walkers. An angle that is ``periodic`` in the sampler is compared around the circle. The move
+    does not change the number of sources: that is done by births and deaths.
 
-    Copying the group again (every ``n_iter_update`` calls) lets it follow the sampler. That makes
-    the sampler adaptive, which can leave a bias. In a test with 8 walkers and a copy every 10 calls
-    it was too small to be seen, below 1 % of the posterior width. ``freeze_after`` removes it. The
-    calls are counted from zero in every new process, also when a run is continued.
+    The page :ref:`group-moves` has a program to copy, and the tutorial :doc:`/Group_stretch_tutorial`
+    explains the move step by step.
 
-    **The scales** decide how fast the move is, not whether it is right. A good value is three times
-    the width of the posterior of one source, if that is well below the distance between two sources.
-    In between, the speed hardly changes. Much smaller than the posterior: small steps. As large as
-    the distance: friends from other sources, and most proposals are refused.
+    **The scales** decide how fast the move is, not whether it is right. Take three times the width of
+    the posterior of one source, if that is well below the distance between two sources. In between,
+    the speed hardly changes. With a scale as large as the distance, friends come from other sources
+    and most steps are refused. With a scale much smaller than the width, the steps are short. The
+    acceptance does not show this: look at how far the chains travel.
 
-    **Not a good choice** when the posteriors of the sources overlap in every parameter; for a source
-    that is in only a few of the walkers, because its friends then span only a few directions (add
-    another move, for example :class:`~eryn.moves.GaussianMove`); and with very many leaves, because
-    every leaf is compared with the whole group: the time grows as the square of the number of
-    leaves in use at one temperature. A walker with a leaf that has no possible friend, because no
-    other walker had a leaf when the group was copied, waits for the next copy.
+    **The result is right** (detailed balance holds) as long as the group stands still, also with
+    births, deaths and temperature swaps. The acceptance is multiplied by ``w(c | y) / w(c | x)`` for
+    every leaf that moves, because the same friend is drawn from ``y`` with another probability. While
+    the group is still copied every ``n_iter_update`` calls, the sampler is adaptive, which can leave a
+    bias. In a test with 8 walkers and a copy every 10 calls it was too small to be seen, below 1 % of
+    the width of the posterior. ``freeze_after`` removes it.
+
+    **When to take another move:** when the posteriors of the sources overlap in every parameter; for
+    a source that only a few walkers have, because its friends span only a few directions (add a
+    second move, for example :class:`~eryn.moves.GaussianMove`); and with thousands of leaves,
+    because each one is compared with the whole group, so that the time grows as the square of the
+    number of leaves in use at one temperature. A walker with a leaf that has no possible friend,
+    because no other walker had a leaf when the group was copied, waits for the next copy.
 
     Args:
-        scales (dict): ``{branch_name: {parameter index: scale}}``. The friends of a branch that is not
-            named are drawn from its whole group with equal probability, which is right for a branch
+        scales (dict): ``{branch_name: {parameter index: scale}}``. In a branch that is not named, all
+            members of the group are drawn with equal probability, which is what you want for a branch
             with one leaf.
-        **kwargs: For :class:`GroupStretchMove`: ``n_iter_update``, ``freeze_after``, ``a``,
-            ``gibbs_sampling_setup``, ... There is no ``nfriends``, the scales take its place.
+        **kwargs: For :class:`GroupStretchMove`. The most useful ones:
+
+            * ``freeze_after``: number of calls of this move after which the group is not copied any
+              more. Take the length of the burn-in, or less. In a run that is continued the calls are
+              counted from zero again: use ``0`` there, which copies the group once, at the first call.
+            * ``n_iter_update``: number of calls between two copies. Default ``100``.
+            * ``gibbs_sampling_setup``: for example ``["pulse", "noise"]`` to move one branch after the
+              other. With many leaves, move them one after the other too (see the tutorial).
+
+            There is no ``nfriends``, the scales take its place.
 
     Raises:
-        ValueError: A scale is not positive, ``nfriends`` is given, or a branch in ``scales`` does
-            not exist.
+        ValueError: A scale is not positive, ``nfriends`` is given, or ``scales`` has a branch or a
+            parameter that does not exist (seen at the first call).
 
     Example:
         .. code-block:: python
@@ -253,7 +269,7 @@ class NearestGroupStretchMove(GroupStretchMove):
             move = NearestGroupStretchMove({"pulse": {1: 0.06}}, freeze_after=burn)
             sampler = EnsembleSampler(
                 nwalkers, {"pulse": 3}, log_like, priors, branch_names=["pulse"],
-                nleaves_max={"pulse": 8}, nleaves_min={"pulse": 0}, moves=move, rj_moves=True,
+                nleaves_max={"pulse": 8}, nleaves_min={"pulse": 1}, moves=move, rj_moves=True,
             )
             sampler.run_mcmc(state, nsteps, burn=burn)
     """
@@ -270,7 +286,10 @@ class NearestGroupStretchMove(GroupStretchMove):
         GroupStretchMove.__init__(self, **kwargs)
 
     def setup_friends(self, branches):
-        """Copy the leaves in use, for each temperature. ``owner`` is their walker, or -1.
+        """Make the group: copy the leaves in use, for each temperature.
+
+        ``self.friends[name]`` is then ``(coords, owner)``: the members, shape ``(ntemps, members,
+        ndim)``, and the walker that each one came from, or -1 for an empty place.
 
         Args:
             branches (dict): ``{branch_name: Branch}`` of the sampler state.
@@ -283,11 +302,18 @@ class NearestGroupStretchMove(GroupStretchMove):
         self.friends, self.alone, self._widths = {}, {}, {}
         for name, branch in branches.items():
             ntemps, nwalkers, nleaves_max, ndim = branch.shape
+            for ind in self.scales.get(name, {}):
+                if ind not in range(ndim):
+                    raise ValueError(
+                        f"scales has the parameter {ind!r} for the branch {name!r}, whose leaves have "
+                        f"{ndim} parameters, with the indices 0 to {ndim - 1}."
+                    )
             inds = xp.asarray(branch.inds)
             owner = xp.where(inds, xp.arange(nwalkers)[None, :, None], -1).reshape(ntemps, -1)
             # leaves in use first, to drop the rest
             order = xp.argsort(-owner, axis=1)[:, : max(int((owner >= 0).sum(axis=1).max()), 1)]
-            coords = xp.asarray(branch.coords).reshape(ntemps, -1, ndim)
+            # empty places hold nan in a run that is continued from a file, and nan would spread
+            coords = xp.where(inds[..., None], xp.asarray(branch.coords), 0.0).reshape(ntemps, -1, ndim)
             self.friends[name] = (
                 xp.take_along_axis(coords, order[:, :, None], axis=1),
                 xp.take_along_axis(owner, order, axis=1),
@@ -297,16 +323,21 @@ class NearestGroupStretchMove(GroupStretchMove):
             self.alone[name] = nleaves.sum(axis=1, keepdims=True) == nleaves
 
     def friend_log_prob(self, name, x, temp, walker):
-        """Log probability of each leaf of the group to be drawn as the friend of a point.
+        """Log probability of each member of the group to be drawn as the friend of a leaf.
+
+        Override this method for a rule of your own. The move draws with these probabilities and puts
+        their ratio into the acceptance, so the posterior stays right if they add up to 1 for each
+        point, depend only on the arguments and on the group, and are ``-inf`` for empty places and for
+        leaves of the same walker.
 
         Args:
             name (str): Branch name.
-            x (xp.ndarray): Points, shape ``(n, ndim)``.
+            x (xp.ndarray): Positions of the leaves, shape ``(n, ndim)``.
             temp (xp.ndarray): Their temperature rows, shape ``(n,)``.
             walker (xp.ndarray): Their walkers, shape ``(n,)``.
 
         Returns:
-            xp.ndarray: ``log w``, shape ``(n, leaves in the group)``.
+            xp.ndarray: ``log w``, shape ``(n, members)``.
         """
         xp = self.xp
         coords, owner = self.friends[name]
@@ -326,7 +357,7 @@ class NearestGroupStretchMove(GroupStretchMove):
     def lift_widths(self, name, c):
         """Widths for the turns of the periodic parameters, from the group alone.
 
-        :class:`StretchMove` takes the spread of all friends together. With sources at different
+        :class:`StretchMove` takes the spread of all partners together. With sources at different
         phases that is nearly the whole period, and most proposals would go round the circle. Here
         it is the spread of the friends of one leaf, averaged over the leaves of the group.
 
@@ -418,8 +449,6 @@ class NearestGroupStretchMove(GroupStretchMove):
         for name, (s, s_inds, moves, temp, walker, pick, log_w) in self._drawn.items():
             # a walker with a leaf that has no friend stays where it is
             log_ratio = log_ratio + xp.where((s_inds & ~moves).any(axis=-1), -xp.inf, 0.0)
-            if not self.scales.get(name):
-                continue
             y = xp.asarray(q[name])
             moved = self._inds_run.get(name)
             if moved is not None:  # Gibbs split: the other parameters keep their values

@@ -29,6 +29,21 @@ class Mistake(NearestGroupStretchMove):
         return friends
 
 
+class OwnRule(NearestGroupStretchMove):
+    """As in the tutorial: another probability, with a scale that depends on the friend.
+
+    It needs no scales of the class. The acceptance factor must be there all the same.
+    """
+
+    def friend_log_prob(self, name, x, temp, walker):
+        coords, owner = self.friends[name]
+        c, owner = coords[temp], owner[temp]
+        scale = 0.7 / np.maximum(abs(c[:, :, 0]), 0.5)
+        log_w = -0.5 * ((x[:, None, 0] - c[:, :, 0]) / scale) ** 2
+        log_w[(owner == -1) | (owner == walker[:, None])] = -np.inf
+        return log_w - np.logaddexp.reduce(log_w, axis=1, keepdims=True)
+
+
 def leaf_masks(nleaves_max, ndim):
     masks = np.zeros((nleaves_max, nleaves_max, ndim), dtype=bool)
     masks[np.arange(nleaves_max), np.arange(nleaves_max)] = True
@@ -132,6 +147,12 @@ class StaysExactTest(unittest.TestCase):
         for (name, setup), scale in zip(self.setups.items(), scales):
             with self.subTest(gibbs=name, scales=scale):
                 move = NearestGroupStretchMove(scale, gibbs_sampling_setup=setup)
+                self.assertLess(self.largest_deviation(move), 4.5)
+
+    def test_a_rule_of_your_own(self):
+        for name in ("all at once", "one branch at a time"):
+            with self.subTest(gibbs=name):
+                move = OwnRule({}, gibbs_sampling_setup=self.setups[name])
                 self.assertLess(self.largest_deviation(move), 4.5)
 
     def test_sees_a_missing_factor(self):
@@ -316,6 +337,30 @@ class GroupTest(unittest.TestCase):
             100, rj_moves=True)
         self.assertGreater(move.acceptance_fraction.mean(), 0.2)
 
+    def test_no_factor_for_a_branch_without_scales(self):
+        # all members are equally likely from everywhere: the factor must be one, to the last bit
+        rng = np.random.RandomState(1)
+        coords, inds = rng.standard_normal((2, 16, 3, 2)), rng.uniform(size=(2, 16, 3)) < 0.7
+        factors = []
+        for move in (NearestGroupStretchMove({}), Mistake({})):
+            move.setup_friends(self.branches(coords, inds))
+            factors.append(move.get_proposal(
+                {"leaf": coords}, np.random.RandomState(2), s_inds_all={"leaf": inds})[1])
+        np.testing.assert_array_equal(*factors)
+
+    def test_empty_places_with_nan(self):
+        # a backend gives nan for them, and the temperatures have different numbers of leaves
+        rng = np.random.RandomState(1)
+        coords = rng.uniform(0, P, (2, 16, 3, 2))
+        inds = np.arange(3) < np.array([3, 1])[:, None, None] * np.ones((1, 16, 1))
+        coords[~inds] = np.nan
+        move = NearestGroupStretchMove(
+            {"leaf": {0: 1.0}}, periodic=PeriodicContainer({"leaf": {1: P}}))
+        move.setup_friends(self.branches(coords, inds))
+        q, factors = move.get_proposal({"leaf": coords}, rng, s_inds_all={"leaf": inds})
+        self.assertTrue(np.all(np.isfinite(factors)))
+        self.assertTrue(np.all(np.isfinite(q["leaf"][inds])))
+
     def test_wrong_input(self):
         with self.assertRaisesRegex(ValueError, "nfriends"):
             NearestGroupStretchMove({"leaf": {0: 1.0}}, nfriends=4)
@@ -324,6 +369,11 @@ class GroupTest(unittest.TestCase):
         move = NearestGroupStretchMove({"leaves": {0: 1.0}})
         with self.assertRaisesRegex(ValueError, "leaves"):
             move.setup_friends(self.branches(np.zeros((1, 4, 1, 1)), np.ones((1, 4, 1), dtype=bool)))
+        for wrong in (3, -1, "time"):
+            move = NearestGroupStretchMove({"leaf": {0: 1.0, wrong: 1.0}})
+            with self.assertRaisesRegex(ValueError, f"{wrong!r}.*'leaf'.*3 parameters.*0 to 2"):
+                move.setup_friends(
+                    self.branches(np.zeros((1, 4, 1, 3)), np.ones((1, 4, 1), dtype=bool)))
 
 
 if __name__ == "__main__":

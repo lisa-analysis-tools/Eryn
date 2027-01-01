@@ -21,13 +21,13 @@ Open questions
 
 A list for developers. Each entry says where it is, what is known, what would settle it, and since when it is open. When you add a TODO to the code, add it here too, and name this page in the comment. When one is settled, remove both. Last reviewed: 30 December 2026.
 
-**The page on group moves shows an old notebook.**
-``docs/source/tutorial/Group_moves.ipynb`` is older than ``examples/eryn_group_moves.ipynb``, which explains why the friends of a leaf must not be chosen again at every step.
-*To settle it:* show the newer one, by copying it in ``docs/source/conf.py`` as for the first tutorial. *Open since December 2026.*
+**The group stretch has not run on a GPU.**
+:class:`eryn.moves.NearestGroupStretchMove` uses the array library of the move throughout (``use_gpu=True``), but all its tests ran on a CPU.
+*To settle it:* compare a run on a GPU with the CPU and with a known answer. *Open since December 2026.*
 
 **One tutorial does not run.**
 ``examples/more_tutorials.ipynb`` uses the interface that ChainConsumer had before version 1.0, for three figures. It needs the package ``spectral`` from https://github.com/karnesis/spectral, which has to be installed from a clone. One cell says itself that it does not work.
-*To settle it:* use the present interface, as ``examples/eryn_group_moves.ipynb`` does, and repair or remove that cell. *Open since December 2026.*
+*To settle it:* use the present interface (``Chain``, ``PlotConfig`` and ``Truth`` of ``chainconsumer``; the notebook ``examples/eryn_group_moves.ipynb`` in the history of the repository, commit ``e92c321``, shows how), and repair or remove that cell. *Open since December 2026.*
 
 **Blobs that are Python objects, and more than one blob.**
 The sampler accepts one number per walker next to the log-likelihood (``EnsembleSampler.compute_log_like``). Objects raise an error.
@@ -62,7 +62,8 @@ Known Issues
 
 Defects found while documenting the current code (a selection, not a complete list); most are also described in the docstrings of the objects named.
 
-* :class:`eryn.ensemble.EnsembleSampler`: resuming an untempered run (default ``tempering_kwargs={}``) from an initialized backend raises ``AttributeError`` (a run started with ``tempering_kwargs=dict(ntemps=1)`` stores ``betas`` and resumes); a likelihood can return at most one blob column; a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
+* :class:`eryn.ensemble.EnsembleSampler`: a likelihood can return at most one blob column; a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
+* :class:`eryn.moves.StretchMove` with births and deaths: a run that is continued from its backend stops with ``ValueError: At least one parameter value was NaN``. The backend gives ``nan`` for the leaves that are not in use, and the move takes them as partners. :class:`eryn.moves.NearestGroupStretchMove` does not.
 * :meth:`eryn.backends.Backend.get_info` raises ``ValueError`` for tempered, reversible-jump or ``nsamplers > 1`` runs (it calls ``get_autocorr_time`` unguarded).
 * :class:`eryn.moves.ReversibleJumpMove`: the ``tune`` attribute shadows :meth:`eryn.moves.Move.tune`, so ``sample(tune=True)`` with reversible-jump moves raises ``TypeError``.
 * :class:`eryn.moves.CombineMove`: reading ``accepted`` raises ``AttributeError`` (LISA Analysis Tools relies on that through ``hasattr``; read the docstring before changing it); pass bare moves, not ``(move, weight)`` tuples.

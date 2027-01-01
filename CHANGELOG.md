@@ -36,6 +36,11 @@ it is not the first author of the package.
   (`coen-rondeel`)
 - `NearestGroupStretchMove`: a stretch move for reversible jump that is ready to use. Name the parameters
   that tell your sources apart, with a scale for each. (#62)
+- A new tutorial on the group stretch, `examples/Group_stretch_tutorial.ipynb`, which is also in the
+  documentation: why the plain stretch fails with an unknown number of sources, a program to copy, how to
+  choose the scale, and a comparison with the exact answer. It replaces `examples/eryn_group_moves.ipynb`
+  and the older copy of it in the documentation. The example with a list of friends for each leaf comes
+  from there (`karnesis`). (#63)
 - `GroupStretchMove` can stop updating its groups after some time. (`karnesis`)
 - `TransformContainer` can also go back, from the parameters of the likelihood to those of the
   sampler.
@@ -76,6 +81,8 @@ it is not the first author of the package.
 
 **Things that failed**
 
+- A run without temperatures can be continued from its backend. It stopped with an `AttributeError`, or,
+  when it was continued with `tempering_kwargs=dict(ntemps=1)`, sampled the prior. (#63)
 - `AdjustStretchProposalScale` failed at every call.
 - `State.get_log_posterior` of a run without temperatures, as in the tutorial.
 - `sample(skip_initial_state_check=False)`, `GaussianMove` with a vector of variances, plots without

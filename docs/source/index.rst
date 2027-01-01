@@ -31,7 +31,7 @@ Welcome to Eryn's documentation!
   :caption: Tutorial:
 
   Eryn_tutorial
-  tutorial/Group_moves
+  Group_stretch_tutorial
 ..   more_tutorials
 
 .. toctree::

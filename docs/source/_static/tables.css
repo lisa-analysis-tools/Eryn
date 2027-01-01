@@ -1,0 +1,8 @@
+/* The theme keeps every cell of a table on one line, which hides the last columns of a wide table. */
+.wy-table-responsive table td,
+.wy-table-responsive table th,
+.rst-content .nboutput table td,
+.rst-content table.docutils td,
+.rst-content table.docutils th {
+    white-space: normal;
+}
