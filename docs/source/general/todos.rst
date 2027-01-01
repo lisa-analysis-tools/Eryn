@@ -41,6 +41,10 @@ The sampler accepts one number per walker next to the log-likelihood (``Ensemble
 If a branch supplemental has an entry with this name, the sampler sets it to ``False`` where the prior is zero (``EnsembleSampler.compute_log_like``). Nothing tells the user that the name is reserved.
 *To settle it:* document it with ``BranchSupplemental``, or pass the flags in another way. *Open since 2022.*
 
+**A misspelled argument of a move is ignored without a word.**
+``Move.__init__`` takes ``**kwargs`` and drops them, because moves with two parents pass the same arguments to both. The tutorial had ``n_iters_update`` in place of ``n_iter_update`` for years.
+*To settle it:* warn about a name that no ``__init__`` among the parents of the class knows. *Open since December 2026.*
+
 **Loops and copies that could be faster.**
 The prior is added up in a loop over all groups of leaves (``EnsembleSampler.compute_log_prior``), the births and deaths are chosen in a loop over all walkers (``moves/distgenrj.py``), and every temperature swap builds a new ``State`` (``moves/tempering.py``).
 *To settle it:* ``numpy.bincount`` for the first. For the second, a new order of the random numbers changes every seeded result. Measure before changing. *Open since 2021.*
