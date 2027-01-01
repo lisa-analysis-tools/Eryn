@@ -3,7 +3,7 @@
 
 import numpy as np
 
-from ..prior import ProbDistContainer
+from ..priors import ProbDistContainer
 from .rj import ReversibleJumpMove
 
 __all__ = ["DistributionGenerateRJ"]
@@ -38,7 +38,7 @@ class DistributionGenerateRJ(ReversibleJumpMove):
         for key in generate_dist:
             if not isinstance(generate_dist[key], ProbDistContainer):
                 raise ValueError(
-                    "Distributions need to be eryn.prior.ProbDistContiner object."
+                    "Distributions need to be eryn.priors.ProbDistContainer objects."
                 )
         self.generate_dist = generate_dist
         super().__init__(*args, **kwargs)

@@ -25,9 +25,9 @@ A list for developers. Each entry says where it is, what is known, what would se
 :class:`eryn.moves.NearestGroupStretchMove` uses the array library of the move throughout (``use_gpu=True``), but all its tests ran on a CPU.
 *To settle it:* compare a run on a GPU with the CPU and with a known answer. *Open since December 2026.*
 
-**Blobs that are Python objects, and more than one blob.**
-The sampler accepts one number per walker next to the log-likelihood (``EnsembleSampler.compute_log_like``). Objects raise an error.
-*To settle it:* store the blobs with their own shape, in both backends. *Open since 2021.*
+**Blobs that are Python objects.**
+The sampler stores numbers next to the log-likelihood (``EnsembleSampler.compute_log_like``). Objects raise an error.
+*To settle it:* decide whether anybody needs them. *Open since 2021.*
 
 **Are supplemental objects copied, or shared?**
 ``RedBlueMove`` takes a new array, in which the Python objects of an array of objects are the same as before (``moves/red_blue.py``). ``ReversibleJumpMove`` copies everything (``moves/rj.py``), which costs time and memory with large objects.
@@ -58,7 +58,7 @@ Known Issues
 
 Defects found while documenting the current code (a selection, not a complete list); most are also described in the docstrings of the objects named.
 
-* :class:`eryn.ensemble.EnsembleSampler`: a likelihood can return at most one blob column; a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
+* :class:`eryn.ensemble.EnsembleSampler`: a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
 * :class:`eryn.moves.StretchMove` with births and deaths: a run that is continued from its backend stops with ``ValueError: At least one parameter value was NaN``. The backend gives ``nan`` for the leaves that are not in use, and the move takes them as partners. :class:`eryn.moves.NearestGroupStretchMove` does not.
 * :meth:`eryn.backends.Backend.get_info` raises ``ValueError`` for tempered, reversible-jump or ``nsamplers > 1`` runs (it calls ``get_autocorr_time`` unguarded).
 * :class:`eryn.moves.ReversibleJumpMove`: the ``tune`` attribute shadows :meth:`eryn.moves.Move.tune`, so ``sample(tune=True)`` with reversible-jump moves raises ``TypeError``.

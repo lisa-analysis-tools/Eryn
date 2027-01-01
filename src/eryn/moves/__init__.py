@@ -5,6 +5,7 @@ Base classes: :class:`Move` (shared bookkeeping and :meth:`Move.update`),
 :class:`MHMove`, :class:`RedBlueMove`, :class:`GroupMove`, :class:`ReversibleJumpMove` and
 the :class:`MultipleTryMove` mixin. Concrete moves: :class:`StretchMove` (the sampler
 default), :class:`GroupStretchMove`, :class:`NearestGroupStretchMove`, :class:`GaussianMove`,
+:class:`DEMove`, :class:`DESnookerMove`, :class:`InfoMatrixMove`, :class:`PriorDraw`,
 :class:`EigenAxisMove`, :class:`DistributionGenerate`,
 :class:`DistributionGenerateRJ` (the default RJ move),
 :class:`MTDistGenMove`, :class:`MTDistGenMoveRJ`, :class:`RidgeGibbsMove`,

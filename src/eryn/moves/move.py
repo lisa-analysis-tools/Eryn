@@ -813,6 +813,11 @@ class Move(object):
         ]
 
         # take care of blobs
+        if new_state.blobs is None and old_state.blobs is not None and np.any(accepted):
+            raise ValueError(
+                f"{type(self).__name__} does not compute blobs, so those of the likelihood would stay as they "
+                "were. Return the log-likelihood alone, or use another move."
+            )
         if new_state.blobs is not None:
             if old_state.blobs is None:
                 raise ValueError(
@@ -823,9 +828,7 @@ class Move(object):
 
             old_blobs = np.take_along_axis(old_state.blobs, subset[:, :, None], axis=1)
             new_blobs = new_state.blobs
-            temp_change_blobs = new_blobs * (accepted_temp[:, :, None]) + old_blobs * (
-                ~accepted_temp[:, :, None]
-            )
+            temp_change_blobs = np.where(accepted_temp[:, :, None], new_blobs, old_blobs)
 
             np.put_along_axis(
                 old_state.blobs, subset[:, :, None], temp_change_blobs, axis=1

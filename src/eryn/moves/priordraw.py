@@ -7,7 +7,13 @@ __all__ = ["PriorDraw"]
 
 
 class PriorDraw(MHMove):
-    "A Metropolis step with a proposal distribution drawing directly from the priors."
+    """A Metropolis step with a proposal distribution drawing directly from the priors.
+
+    Args:
+        priors (dict or :class:`~eryn.priors.ProbDistContainer`): The priors, as for the sampler.
+        return_gpu (bool, optional): Return CuPy arrays when ``use_gpu`` is on. Default ``False``.
+        **kwargs: Keyword arguments for :class:`~eryn.moves.MHMove`.
+    """
 
     def __init__(self, priors, return_gpu=False, **kwargs):
         if not isinstance(priors, dict):

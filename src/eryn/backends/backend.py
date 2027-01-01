@@ -759,7 +759,8 @@ class Backend(object):
             multiply_thin (bool, optional): If ``True``, multiply the result by ``thin`` so
                 it is in units of stored steps before thinning. Default ``True``.
             **kwargs: Forwarded to :func:`eryn.utils.utility.get_integrated_act`
-                (``window``, ``fast``, ``average``).
+                (``window``, ``fast``, ``average``). Give ``window``, about five times the
+                result: with the default of 50 a long time comes out too short.
 
         Returns:
             dict: Branch name to the autocorrelation times of its parameters, as returned by
@@ -774,7 +775,10 @@ class Backend(object):
 
         if self.ntemps > 1 or self.rj:
             raise ValueError(
-                "get_autocorr_time is not well-defined for number of temperatures > 1 or when using reversible jump."
+                "get_autocorr_time is not well-defined for number of temperatures > 1 or when using "
+                "reversible jump. Take the cold chain, eryn.utils.utility.get_integrated_act("
+                "chain[:, :1]) with chain = get_chain()[name], or with reversible jump a number for "
+                "each walker that always exists, such as the log-likelihood."
             )
 
         if self.nsamplers > 1:

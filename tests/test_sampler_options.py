@@ -11,7 +11,7 @@ import numpy as np
 from eryn.backends import Backend, TempHDFBackend
 from eryn.backends import hdfbackend
 from eryn.ensemble import EnsembleSampler
-from eryn.moves import GaussianMove, StretchMove
+from eryn.moves import GaussianMove, NearestGroupStretchMove, StretchMove
 from eryn.priors import ProbDistContainer, UniformDistribution
 from eryn.state import State
 from eryn.utils import AdjustStretchProposalScale
@@ -49,6 +49,114 @@ class AdjustStretchTest(unittest.TestCase):
     def test_the_repeats_of_a_step_are_counted(self):
         # about 60 per cent of the proposals are accepted; with five repeats that is three per step
         self.assertLess(self.run_with(0.95, num_repeats_in_model=5), 2.0)
+
+
+class PriorsTest(unittest.TestCase):
+    """A prior for every branch and for every parameter."""
+
+    def make(self, number, name="model_0", **kwargs):
+        priors = ProbDistContainer({i: UniformDistribution(-10.0, 10.0) for i in range(number)})
+        return EnsembleSampler(NW, ND, log_like, {name: priors}, vectorize=True, **kwargs)
+
+    def test_as_many_priors_as_parameters(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            self.make(ND)
+        with self.assertWarnsRegex(UserWarning, "3 parameters, and its priors are only for the first 2"):
+            self.make(ND - 1)
+        with self.assertRaisesRegex(ValueError, "3 parameters, and its priors are for 4"):
+            self.make(ND + 1)
+
+    def test_the_name_of_the_branch(self):
+        with self.assertRaisesRegex(ValueError, r"no prior for the branch 'a'.*\['b'\].*priors=\{'a'"):
+            self.make(ND, name="b", branch_names=["a"])
+
+
+class MessagesTest(unittest.TestCase):
+    """The errors say what to do."""
+
+    def sample(self, like, vectorize=False, nw=NW, **kwargs):
+        priors = ProbDistContainer({i: UniformDistribution(-10.0, 10.0) for i in range(ND)})
+        sampler = EnsembleSampler(nw, ND, like, priors, vectorize=vectorize, **kwargs)
+        return sampler.run_mcmc(np.random.default_rng(1).normal(size=(nw, ND)), 2)
+
+    def test_what_the_likelihood_returns(self):
+        for like, vectorize, error in (
+            (lambda x: None, False, "returned None"),
+
+            (lambda x: -0.5 * np.sum(x**2), True, "one number for each of the 16 walkers"),
+            (lambda x: np.nan, False, "Nan, for 16 of 16 walkers"),
+        ):
+            with self.subTest(error), self.assertRaisesRegex(ValueError, error):
+                self.sample(like, vectorize)
+
+    def test_the_start(self):
+        with self.assertRaisesRegex(ValueError, r"\(ntemps, nwalkers, nleaves_max, ndim\)"):
+            make_sampler().run_mcmc(start()[:1], 2)
+        with self.assertRaisesRegex(ValueError, "32 of 32 walkers start outside"):
+            make_sampler().run_mcmc(start() + 100.0, 2)
+        with self.assertRaisesRegex(ValueError, "no stored step"):
+            make_sampler().run_mcmc(None, 2)
+
+    def test_too_few_walkers(self):
+        with self.assertRaisesRegex(RuntimeError, "4 walkers for 3 parameters.*live_dangerously=True"):
+            self.sample(lambda x: -0.5 * np.sum(x**2), nw=4)
+
+    def test_another_shape_than_in_the_file(self):
+        backend = Backend()
+        make_sampler(backend=backend).run_mcmc(start(), 2)
+        priors = ProbDistContainer({i: UniformDistribution(-10.0, 10.0) for i in range(ND)})
+        with self.assertRaisesRegex(ValueError, r"\(2, 16, 1, 3\), and this sampler \(1, 16, 1, 3\)"):
+            EnsembleSampler(NW, ND, log_like, priors, vectorize=True, backend=backend)
+
+
+class BlobsTest(unittest.TestCase):
+    """Further numbers of the likelihood are stored with the sample they belong to."""
+
+    def check(self, nblobs, move, ntemps=1, backend=None, **kwargs):
+        def like(x):
+            x = np.atleast_2d(x)
+            return np.concatenate([[-0.5 * np.sum(x**2)], np.sum(x) + np.arange(nblobs)])
+
+        leaves = kwargs.get("nleaves_max", 1)
+        priors = {"a": ProbDistContainer({i: UniformDistribution(-5.0, 5.0) for i in range(ND)})}
+        sampler = EnsembleSampler(
+            NW, ND, like, priors, branch_names=["a"], moves=move, backend=backend,
+            tempering_kwargs=dict(ntemps=ntemps) if ntemps > 1 else {}, **kwargs)
+        rng = np.random.default_rng(2)
+        inds = np.zeros((ntemps, NW, leaves), dtype=bool)
+        inds[..., 0] = True
+        coords = {"a": rng.normal(size=inds.shape + (ND,))}
+        sampler.run_mcmc(State(coords, inds={"a": inds}), 40)
+        sampler.run_mcmc(None, 10)
+        found, chain = sampler.get_blobs(), sampler.get_chain()["a"]
+        self.assertEqual(found.shape, (50, ntemps, NW, nblobs))
+        expected = np.nansum(chain, axis=(-1, -2))[..., None] + np.arange(nblobs)
+        np.testing.assert_allclose(found, expected, atol=1e-12)
+        self.assertGreater(len(np.unique(found[:, 0, 0, 0])), 3)  # the walker moved
+
+    def test_moves_of_one_source(self):
+        cov = {"a": 0.3 * np.eye(ND)}
+        for nblobs in (1, 3):
+            for ntemps in (1, 3):
+                with self.subTest(nblobs=nblobs, ntemps=ntemps):
+                    self.check(nblobs, StretchMove(), ntemps)
+                    self.check(nblobs, GaussianMove(cov), ntemps)
+
+    def test_births_and_deaths(self):
+        for ntemps in (1, 3):
+            move = NearestGroupStretchMove({"a": {0: 1.0}}, freeze_after=0)
+            self.check(2, move, ntemps, rj_moves=True, nleaves_min=1, nleaves_max=3)
+
+    def test_in_a_file(self):
+        with TempHDFBackend() as backend:
+            self.check(2, StretchMove(), 2, backend=backend)
+
+
+class ImportTest(unittest.TestCase):
+    def test_eryn_does_not_use_its_deprecated_module(self):
+        code = "import eryn.ensemble, eryn.moves, sys; assert 'eryn.prior' not in sys.modules"
+        subprocess.run([sys.executable, "-c", code], check=True)
 
 
 class StartTest(unittest.TestCase):
