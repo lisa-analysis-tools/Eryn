@@ -81,6 +81,7 @@ jobs:
         if: needs.select.outputs.notebooks == 'true'
         run: |
           jupyter nbconvert --execute --clear-output examples/Eryn_tutorial.ipynb
+          jupyter nbconvert --execute --clear-output examples/Group_stretch_tutorial.ipynb
       #    jupyter nbconvert --execute --clear-output examples/more_tutorials.ipynb
       - name: Check external links are working
         run: |

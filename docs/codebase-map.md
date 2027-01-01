@@ -31,7 +31,7 @@ the interesting architecture is the sampler/move/backend/state object model.
 | `src/eryn/utils/` | `PeriodicContainer` (periodic wrap/distance), `TransformContainer` (sampling basis -> likelihood basis: fill fixed values, parameter transforms, optional inverses), `PlotContainer` + `plot.py` (corner/trace/tempering/RJ/advanced diagnostic plots), `updates.py` (`Update`, `CompositeUpdate`, `UpdateStep`, `AdjustStretchProposalScale`), `stopping.py` (`Stopping`, `SearchConvergeStopping`; an `AutoCorrelationStop` sketch is commented out inside a string), `utility.py` (`groups_from_inds`, `get_acf`, `get_integrated_act`, evidence estimators, `psrf`). Importing `eryn.utils` imports `plot.py` (matplotlib, corner, pandas, seaborn). |
 | `src/eryn/pbar.py` | `tqdm` progress-bar wrapper (`get_progress_bar`), no-op fallback. |
 | `tests/` | `test_eryn.py`, `test_nsamplers.py`, `test_paraensemble.py`, `test_nuts.py`, `test_eigenaxis.py`, `test_fancy_swap_pairing.py`, `test_priors.py`. CI runs `python -m unittest discover` (`.github/workflows/run-tests.yml`). `test_paraensemble.py` has regression tests for fixed `ParaBackend` bugs (§7). |
-| `examples/` | `Eryn_tutorial.ipynb` (copied into `docs/source/` by `docs/source/conf.py` at docs build), `eryn_group_moves.ipynb` (`docs/source/tutorial/Group_moves.ipynb` is an older version of it), `more_tutorials.ipynb`, plotting scripts. |
+| `examples/` | `Eryn_tutorial.ipynb` and `Group_stretch_tutorial.ipynb` (both copied into `docs/source/` by `docs/source/conf.py` at docs build, and stored with their output), `more_tutorials.ipynb`, plotting scripts. |
 | `docs/source/` | Sphinx sources: `index.rst`, `readme.md` (includes the repo `README.md`), API pages `user/{ensemble,state,backend,moves,prior,temper,utils}.rst`, `general/todos.rst` (code TODOs and known issues). `docs/doctrees/` and `docs/build/` are build output and are not in git. |
 
 ## 3. Core abstractions
@@ -90,9 +90,10 @@ construction.
 - `RedBlueMove` (`red_blue.py`): abstract Goodman & Weare red/blue split
   ensemble move (from `emcee`); `StretchMove` (`stretch.py`) implements
   `get_proposal` with the affine stretch. `GroupMove`/`GroupStretchMove`
-  (`group.py`/`groupstretch.py`) are the RJ-safe cousins: the complement
-  ("friends") is a **stationary** set rebuilt every `n_iter_update`
-  calls rather than the live ensemble; under RJ the live complement
+  (`group.py`/`groupstretch.py`) are the RJ-safe cousins: the partner of a
+  leaf (its "friend") is a member of the "group", a copy of the leaves that
+  **stands still** and is made again every `n_iter_update` calls, rather than
+  a walker of the live ensemble; under RJ the live complement
   ignores which leaves each walker has active, and the sampler warns about
   a plain `StretchMove` there. `NearestGroupStretchMove` (`groupstretch.py`)
   is ready to use: it draws a friend near the present position of the leaf at

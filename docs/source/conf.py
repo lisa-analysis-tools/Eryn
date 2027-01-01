@@ -21,13 +21,20 @@ release = "0.0.1"
 
 dir_path = os.path.dirname(os.path.realpath(__file__)) + "/../../"
 
-import shutil
+import re
 
-# The only copy in the repository is the one in examples/.
-shutil.copy(
-    dir_path + "examples/Eryn_tutorial.ipynb",
-    dir_path + "docs/source/Eryn_tutorial.ipynb",
-)
+# The only copy of the tutorials in the repository is the one in examples/. Here their links to the
+# published pages become links to the pages that are built now, which may have more in them. nbsphinx
+# cannot show code in the text of a link, so the code marks are taken out there.
+PAGES = r"https://lisa-analysis-tools\.github\.io/Eryn/"
+for name in ("Eryn_tutorial.ipynb", "Group_stretch_tutorial.ipynb"):
+    with open(dir_path + "examples/" + name, encoding="utf-8") as f:
+        text = f.read()
+    text = re.sub(PAGES + r"(\w+_tutorial)\.html", r"\1.ipynb", text)
+    text = re.sub(PAGES + r"(user/\w+)\.html", r"\1.rst", text)
+    text = re.sub(r"\[`([^`\]]+)`\]\(", r"[\1](", text)
+    with open(dir_path + "docs/source/" + name, "w", encoding="utf-8") as f:
+        f.write(text)
 
 sys.path.insert(0, os.path.abspath("../../"))
 
@@ -89,6 +96,7 @@ html_theme = "sphinx_rtd_theme"
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
 html_static_path = ["_static"]
+html_css_files = ["tables.css"]
 
 html_theme_options = {
     "display_version": True,
