@@ -63,6 +63,14 @@ Implemented MH Moves
     :show-inheritance:
     :inherited-members:
 
+.. autoclass:: eryn.moves.PriorDraw
+    :members:
+    :show-inheritance:
+
+.. autoclass:: eryn.moves.InfoMatrixMove
+    :members:
+    :show-inheritance:
+
 Eigen-Axis Helper Functions
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -102,6 +110,14 @@ section: :ref:`group-moves`.
     :members:
     :show-inheritance:
     :inherited-members:
+
+.. autoclass:: eryn.moves.DEMove
+    :members:
+    :show-inheritance:
+
+.. autoclass:: eryn.moves.DESnookerMove
+    :members:
+    :show-inheritance:
 
 .. _group-moves:
 
@@ -210,6 +226,14 @@ Implemented Group Moves
     :members:
     :show-inheritance:
     :inherited-members:
+
+.. autoclass:: eryn.moves.GroupDEMove
+    :members:
+    :show-inheritance:
+
+.. autoclass:: eryn.moves.GroupDESnookerMove
+    :members:
+    :show-inheritance:
 
 
 Reversible Jump Moves

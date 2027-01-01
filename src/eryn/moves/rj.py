@@ -335,7 +335,7 @@ class ReversibleJumpMove(Move):
             self.fix_logp_gibbs(branch_names_run, inds_run, logp, new_inds)
 
             if hasattr(self, "mt_ll"):
-                logl = self.mt_ll.reshape(ntemps, nwalkers)
+                logl, new_blobs = self.mt_ll.reshape(ntemps, nwalkers), None
 
             else:
                 # Compute the ln like of the proposed position.
@@ -368,7 +368,7 @@ class ReversibleJumpMove(Move):
                 q,
                 log_like=logl,
                 log_prior=logp,
-                blobs=None,
+                blobs=new_blobs,
                 inds=new_inds,
                 supplemental=new_supps,
                 branch_supplemental=branches_supps_new,

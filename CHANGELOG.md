@@ -50,6 +50,12 @@ it is not the first author of the package.
 
 ### Changed
 
+- Errors say what to do: when the start, the file or the likelihood has another shape than the sampler needs, when
+  walkers start outside of the prior, and when a branch has no prior. A branch with fewer priors than
+  parameters gives a warning. The parameters without a prior were sampled without limits, and without a word.
+- The documentation shows how to stop and go on, and how to tell whether a run has converged. It lists the new moves.
+  Give `get_autocorr_time` a `window` of about five times the result: with the default of 50, long times come out
+  too short.
 - Messages go to the loggers under `eryn`, not to the screen. Warnings are still shown.
   `logging.basicConfig(level="INFO")` shows the rest.
 - `examples/more_tutorials.ipynb` runs again, without the package `spectral` and with ChainConsumer 1.0 or
@@ -86,6 +92,8 @@ it is not the first author of the package.
 
 - A run without temperatures can be continued from its backend. It stopped with an `AttributeError`, or,
   when it was continued with `tempering_kwargs=dict(ntemps=1)`, sampled the prior. (#63)
+- A likelihood can return further numbers next to the log-likelihood (blobs). Every run with them stopped at its
+  first step. They are stored with all moves and temperatures, and with births and deaths.
 - `AdjustStretchProposalScale` failed at every call.
 - `State.get_log_posterior` of a run without temperatures, as in the tutorial.
 - `sample(skip_initial_state_check=False)`, `GaussianMove` with a vector of variances, plots without

@@ -116,8 +116,10 @@ def get_integrated_act(x, axis=0, window=50, fast=False, average=True):
             ``(nsteps, ntemps, nwalkers, nleaves_max * ndim)`` and concatenated on the last
             axis.
         axis (int, optional): Time axis; only ``0`` is supported. Default ``0``.
-        window (int, optional): Window end: lags ``1 .. window - 1`` are summed. Default
-            ``50``.
+        window (int, optional): Window end: lags ``1 .. window - 1`` are summed. Take about
+            five times the result: with a shorter window the result is too small, and it is
+            never above ``2 * window - 1``. Default ``50``, which is right for times up to
+            about 10.
         fast (bool, optional): Forwarded to :func:`get_acf`. Default ``False``.
         average (bool, optional): If ``True``, average ``tau`` over axis 1 of the result,
             i.e. axis 2 of the input (the walkers of a ``(nsteps, ntemps, nwalkers, ...)``

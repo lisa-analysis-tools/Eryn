@@ -30,7 +30,7 @@ from .moves import (
     TemperatureControl,
 )
 from .pbar import get_progress_bar
-from .prior import ProbDistContainer
+from .priors import ProbDistContainer
 from .state import State
 from .utils import PeriodicContainer, PlotContainer
 from .utils.utility import groups_from_inds
@@ -94,9 +94,9 @@ class EnsembleSampler(object):
               whose first column is the log-likelihood and the rest blobs.
 
             Walkers with no active leaf in any branch, or with a log-prior of ``-inf``, are
-            not evaluated: their log-likelihood is set to ``fill_zero_leaves_val``. As
-            written, :meth:`compute_log_like` reshapes the blobs to ``(ntemps, nwalkers)``,
-            so only a single blob column is supported. See the
+            not evaluated: their log-likelihood is set to ``fill_zero_leaves_val``, and
+            their blobs to 0. :meth:`get_blobs` returns the stored blobs, with the shape
+            ``(nsteps, ntemps, nwalkers, nblobs)``. See the
             `tutorial <https://lisa-analysis-tools.github.io/Eryn/Eryn_tutorial.html#>`_.
         priors (dict or ProbDistContainer): Prior of each branch. Accepted forms:
 
@@ -431,6 +431,7 @@ class EnsembleSampler(object):
         self.branch_names = branch_names
         self.ndims = ndims
         self.nleaves_max = nleaves_max
+        self._check_priors()
 
         # setup temperaing information
         # default is no temperatures
@@ -469,7 +470,8 @@ class EnsembleSampler(object):
         if moves is None:
             if rj_moves is not None:
                 raise ValueError(
-                    "If providing rj_moves, must provide moves kwarg as well."
+                    "rj_moves add and remove sources. Give a move for their parameters as well, for "
+                    "example moves=NearestGroupStretchMove(...) or moves=GaussianMove(...)."
                 )
 
             # defaults to stretch move
@@ -777,11 +779,13 @@ class EnsembleSampler(object):
                     self.ndims[name],
                 )
                 if shape != test_shape:
+                    axes = "ntemps, nwalkers, nleaves_max, ndim"
+                    if self.nsamplers > 1:
+                        axes = "nsamplers, " + axes
                     raise ValueError(
-                        (
-                            f"the shape of the backend ({shape}) is incompatible with the "
-                            f"shape of the sampler ({test_shape} for model {name})"
-                        )
+                        f"The backend holds a run with other numbers ({axes}) for {name!r}: it has "
+                        f"{tuple(int(n) for n in shape)}, and this sampler {tuple(test_shape)}. To go on "
+                        "with the run, take its numbers. For a new run, take a new file."
                     )
 
             # Get the last random state
@@ -947,6 +951,29 @@ class EnsembleSampler(object):
 
         self.key_order = {key: value.key_order for key, value in self._priors.items()}
         return
+
+    def _check_priors(self):
+        """Every branch needs a prior, and every parameter."""
+        if "all_models_together" in self.priors:
+            return
+        for name in self.branch_names:
+            if name not in self.priors:
+                raise ValueError(
+                    f"There is no prior for the branch {name!r}. The priors have the names "
+                    f"{list(self.priors)}. Write priors={{{name!r}: ...}}."
+                )
+            prior, ndim = self.priors[name], self.ndims[name]
+            if not isinstance(prior, ProbDistContainer) or prior.ndim == ndim:
+                continue
+            if prior.ndim > ndim:
+                raise ValueError(
+                    f"Branch {name!r} has {ndim} parameters, and its priors are for {prior.ndim}."
+                )
+            warnings.warn(
+                f"Branch {name!r} has {ndim} parameters, and its priors are only for the first "
+                f"{prior.ndim}. The others may go anywhere, to infinity if the likelihood lets them.",
+                stacklevel=3,
+            )
 
     @property
     def iteration(self):
@@ -1143,9 +1170,10 @@ class EnsembleSampler(object):
                 self.ndims[name],
             ):
                 raise ValueError(
-                    f"incompatible input dimensions for branch {name}: folded shape "
-                    f"{branch.shape} vs expected "
-                    f"{(self.ntemps_eff, self.nwalkers, self.nleaves_max[name], self.ndims[name])}"
+                    f"incompatible input dimensions for branch {name}: the start has the shape "
+                    f"{branch.shape}, and the sampler needs "
+                    f"{(self.ntemps_eff, self.nwalkers, self.nleaves_max[name], self.ndims[name])}, "
+                    "which is (ntemps, nwalkers, nleaves_max, ndim)"
                     + (
                         " (for nsamplers > 1, provide coordinates with shape "
                         f"({self.nsamplers}, {self.ntemps}, {self.nwalkers}, nleaves_max, ndim))"
@@ -1222,8 +1250,12 @@ class EnsembleSampler(object):
         if np.any(np.isnan(state.log_prior[check_rows])):
             raise ValueError("The initial log_prior was NaN")
 
-        if np.any(np.isinf(state.log_prior[check_rows])):
-            raise ValueError("The initial log_prior was +/- infinite")
+        outside = np.isinf(state.log_prior[check_rows])
+        if np.any(outside):
+            raise ValueError(
+                f"The initial log_prior was +/- infinite: {outside.sum()} of {outside.size} walkers "
+                "start outside of the prior. Points inside come from the rvs method of a prior."
+            )
 
         # Check that the thin keyword is reasonable.
         thin_by = int(thin_by)
@@ -1371,8 +1403,8 @@ class EnsembleSampler(object):
         if initial_state is None:
             if self._previous_state is None:
                 raise ValueError(
-                    "Cannot have `initial_state=None` if run_mcmc has never "
-                    "been called."
+                    "`initial_state=None` goes on from an earlier run, and there is none: run_mcmc "
+                    "has not been called, and the backend has no stored step. Give a starting point."
                 )
             initial_state = self._previous_state
 
@@ -1612,10 +1644,8 @@ class EnsembleSampler(object):
         Returns:
             tuple[np.ndarray, np.ndarray | None]: The log-likelihood, shape
             ``(ntemps, nwalkers)``, and the blobs (``None`` when ``log_like_fn`` returns no
-            blobs). The blobs are reshaped to ``(ntemps, nwalkers)``, which only succeeds
-            for exactly one blob column; more columns raise ``ValueError`` in the reshape.
-            If every walker has a ``-inf`` log-prior, a warning is issued and
-            ``(full -1e300 array, None)`` is returned.
+            blobs), shape ``(ntemps, nwalkers, nblobs)``. If every walker has a ``-inf``
+            log-prior, a warning is issued and ``(full -1e300 array, None)`` is returned.
 
         Raises:
             ValueError: An infinite or NaN coordinate on an active leaf; both ``supps`` and
@@ -1859,6 +1889,12 @@ class EnsembleSampler(object):
             # get results and turn into an array
             results = np.asarray(list(map_func(self.log_like_fn, args_in)))
 
+        if self.vectorize and np.shape(results)[:1] != (len(unique_groups),):
+            raise ValueError(
+                "With vectorize=True the likelihood has to return an array with one number for each of "
+                f"the {len(unique_groups)} walkers of this call. It returned {type(results).__name__} "
+                f"with the shape {np.shape(results)}."
+            )
         assert isinstance(results, np.ndarray)
 
         # -1e300 because -np.inf screws up state acceptance transfer in proposals
@@ -1880,9 +1916,11 @@ class EnsembleSampler(object):
             # deal with blobs
             _blobs_out = np.zeros((nwalkers_all, results.shape[1] - 1))
             _blobs_out[unique_groups] = results[:, 1:]
-            blobs_out = _blobs_out.reshape(ntemps, nwalkers)
+            blobs_out = _blobs_out.reshape(ntemps, nwalkers, -1)
 
         elif results.dtype == "object":
+            if any(result is None for result in results):
+                raise ValueError("The likelihood returned None. Is its `return` missing?")
             raise NotImplementedError(
                 "Blobs that are Python objects are not supported. Return an array of numbers "
                 "with the log-likelihood in the first column."
@@ -1896,7 +1934,10 @@ class EnsembleSampler(object):
             blobs_out = None
 
         if np.any(np.isnan(ll)):
-            raise ValueError("The likelihood function is returning Nan.")
+            raise ValueError(
+                f"The likelihood function is returning Nan, for {np.isnan(ll).sum()} of {len(ll)} "
+                "walkers. Return a very low number, -1e300, where there is no likelihood."
+            )
         
         # return Likelihood and blobs
         return ll.reshape(ntemps, nwalkers), blobs_out

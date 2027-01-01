@@ -122,10 +122,9 @@ class RedBlueMove(Move, ABC):
 
         if nwalkers < 2 * ndim_total and not self.live_dangerously:
             raise RuntimeError(
-                "It is unadvisable to use a red-blue move "
-                "with fewer walkers than twice the number of "
-                "dimensions. If you would like to do this, please set live_dangerously"
-                "to True."
+                f"It is unadvisable to use a red-blue move with {nwalkers} walkers for {ndim_total} "
+                "parameters (of all leaves and branches together). Take at least twice as many walkers "
+                "as parameters, or make the move with live_dangerously=True."
             )
 
         # Run any move-specific setup.

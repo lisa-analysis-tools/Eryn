@@ -3,7 +3,7 @@
 
 import numpy as np
 
-from ..prior import ProbDistContainer
+from ..priors import ProbDistContainer
 from .mh import MHMove
 
 __all__ = ["DistributionGenerate"]
@@ -37,7 +37,7 @@ class DistributionGenerate(MHMove):
         for key in generate_dist:
             if not isinstance(generate_dist[key], ProbDistContainer):
                 raise ValueError(
-                    "Distributions need to be eryn.prior.ProbDistContainer object."
+                    "Distributions need to be eryn.priors.ProbDistContainer objects."
                 )
         self.generate_dist = generate_dist
         super().__init__(*args, **kwargs)

@@ -258,8 +258,8 @@ class Prior(AbstractPrior):
 
         if check_range_nonzero and maximum <= minimum:
             raise ValueError(
-                f"maximum {maximum} <= minimum {minimum} "
-                f"for {type(self).__name__} prior on {name}"
+                f"maximum {maximum} <= minimum {minimum} for {type(self).__name__}"
+                + (f" prior on {name}" if name is not None else "")
             )
 
         self.name = name

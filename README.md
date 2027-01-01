@@ -39,7 +39,7 @@ state = sampler.run_mcmc(start, 100, progress=False)
 chain = sampler.get_chain()["model_0"]
 ```
 
-See [examples notebook](https://github.com/lisa-analysis-tools/Eryn/blob/main/examples/Eryn_tutorial.ipynb) for more info. You can also navigate the [Documentation](https://lisa-analysis-tools.github.io/Eryn/index.html) pages.
+See [examples notebook](https://github.com/lisa-analysis-tools/Eryn/blob/main/examples/Eryn_tutorial.ipynb) for more info. If you do not know the number of sources in your data, go on with the [group stretch tutorial](https://github.com/lisa-analysis-tools/Eryn/blob/main/examples/Group_stretch_tutorial.ipynb). You can also navigate the [Documentation](https://lisa-analysis-tools.github.io/Eryn/index.html) pages: the page "Ensemble" shows how to store a run and go on with it, and how to tell whether it has converged.
 
 
 ### Prerequisites
