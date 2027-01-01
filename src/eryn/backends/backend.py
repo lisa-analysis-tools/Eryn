@@ -10,6 +10,8 @@ estimates, Gelman-Rubin). :class:`~eryn.backends.HDFBackend` subclasses it to st
 same layout in an HDF5 file.
 """
 
+import logging
+
 import numpy as np
 
 from ..state import State
@@ -21,6 +23,8 @@ from ..utils.utility import (
 )
 
 __all__ = ["Backend"]
+
+logger = logging.getLogger(__name__)
 
 
 class Backend(object):
@@ -446,7 +450,7 @@ class Backend(object):
         # make sure branch_names input is a list
         if branch_names is not None:
             if isinstance(branch_names, str):
-                branches_names = [branch_names]
+                branch_names = [branch_names]
 
         branch_names_in = self.branch_names if branch_names is None else branch_names
         # prepare chain for output
@@ -631,8 +635,8 @@ class Backend(object):
 
         Returns:
             np.ndarray: Inverse temperatures of shape ``(nsteps, ntemps)`` (axes changed as
-            described in :meth:`~eryn.backends.Backend.get_value`). Only meaningful for
-            tempered runs: the ladder is written only when the saved state carries
+            described in :meth:`~eryn.backends.Backend.get_value`). Zero for a run without
+            temperatures: the ladder is written only when the saved state carries
             ``betas``.
         """
         return self.get_value("betas", **kwargs)
@@ -658,8 +662,8 @@ class Backend(object):
     def get_a_sample(self, it):
         """Rebuild the :class:`~eryn.state.State` of one stored step.
 
-        Fills coordinates, ``inds``, ``log_like``, ``log_prior``, ``betas`` (never written,
-        so not meaningful, for untempered runs; see :meth:`get_betas`), blobs, the
+        Fills coordinates, ``inds``, ``log_like``, ``log_prior``, ``betas`` (``None`` for a run
+        without temperatures, which stores none; see :meth:`get_betas`), blobs, the
         running-sampler mask (``nsamplers > 1``) and the backend's latest
         ``random_state`` (the random state is not stored per step). Supplemental
         information is not stored and is not restored.
@@ -695,6 +699,11 @@ class Backend(object):
         else:
             samplers_running = None
 
+        # a run without temperatures stores no ladder: its rows stay zero
+        betas = self.get_betas(discard=discard, thin=thin)[0]
+        if not np.any(betas):
+            betas = None
+
         # fill a State with quantities from the last sample in the chain
         # for nsamplers > 1 the arrays come back with the sampler axis;
         # State folds them back into the internal folded representation
@@ -709,7 +718,7 @@ class Backend(object):
                 name: temp[0]
                 for name, temp in self.get_inds(discard=discard, thin=thin).items()
             },
-            betas=self.get_betas(discard=discard, thin=thin)[0],
+            betas=betas,
             blobs=blobs,
             random_state=self.random_state,
             nsamplers=self.nsamplers,
@@ -750,7 +759,7 @@ class Backend(object):
             multiply_thin (bool, optional): If ``True``, multiply the result by ``thin`` so
                 it is in units of stored steps before thinning. Default ``True``.
             **kwargs: Forwarded to :func:`eryn.utils.utility.get_integrated_act`
-                (``window``, ``fast``, ``average``).
+                (``window``, ``fast``, ``average``). The window is automatic unless you give one.
 
         Returns:
             dict: Branch name to the autocorrelation times of its parameters, as returned by
@@ -765,7 +774,10 @@ class Backend(object):
 
         if self.ntemps > 1 or self.rj:
             raise ValueError(
-                "get_autocorr_time is not well-defined for number of temperatures > 1 or when using reversible jump."
+                "get_autocorr_time is not well-defined for number of temperatures > 1 or when using "
+                "reversible jump. Take the cold chain, eryn.utils.utility.get_integrated_act("
+                "chain[:, :1]) with chain = get_chain()[name], or with reversible jump a number for "
+                "each walker that always exists, such as the log-likelihood."
             )
 
         if self.nsamplers > 1:
@@ -1073,8 +1085,8 @@ class Backend(object):
         # combine with original log prior
         self.log_prior = np.concatenate((self.log_prior, a), axis=0)
 
-        # temperorary addition for betas
-        a = np.empty((i, self.nsamplers, self.ntemps), dtype=self.dtype)
+        # temperorary addition for betas; zero means not written, as in an HDF5 file
+        a = np.zeros((i, self.nsamplers, self.ntemps), dtype=self.dtype)
         # combine with original betas
         self.betas = np.concatenate((self.betas, a), axis=0)
 
@@ -1363,8 +1375,9 @@ class Backend(object):
             out_info["ac_burn"] = int(2 * np.max(list(tau.values())))
             out_info["ac_thin"] = int(0.5 * np.min(list(tau.values())))
         except Exception as e:
-            print(
-                f"Failed to calculate the autocorrelation length. Will not output this piece of information. \n\n Actual error: [{e}]"
+            logger.warning(
+                "Failed to calculate the autocorrelation length. Will not output this piece of "
+                "information. Actual error: [%s]", e
             )
             out_info["ac_thin"] = 1
             out_info["ac_burn"] = 1

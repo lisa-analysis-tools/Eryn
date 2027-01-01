@@ -12,9 +12,12 @@ the stretch-move scale.
 """
 
 import dataclasses
+import logging
 from abc import ABC
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 class Update(ABC, object):
@@ -188,9 +191,9 @@ class UpdateStep(Update):
         raise NotImplementedError("Subclasses must implement update() method.")
     
     def __call__(self, iteration, last_sample, sampler):
-        """Run :meth:`update` when :meth:`check_step` allows it (and print a line saying so)."""
+        """Run :meth:`update` when :meth:`check_step` allows it (and log a line saying so)."""
         if self.check_step(iteration):
-            print(f'Calling {self.__class__.__name__} at iteration {iteration}')
+            logger.info("Calling %s at iteration %d", self.__class__.__name__, iteration)
             self.update(iteration, last_sample, sampler)
         
    
@@ -199,8 +202,9 @@ class AdjustStretchProposalScale(Update):
     """Rescale the first move's stretch parameter ``a`` towards a target acceptance.
 
     The first call only records the counters. Each later call computes the mean acceptance
-    fraction ``af`` since the previous call from ``sampler.backend.accepted[:, 0]`` and
-    multiplies ``sampler._moves[0].a`` (a :class:`~eryn.moves.StretchMove`-like move) by
+    fraction ``af`` of the cold chain since the previous call from
+    ``sampler.backend.accepted`` (stored steps only, so nothing happens during burn-in) and
+    multiplies ``sampler.moves[0].a`` (a :class:`~eryn.moves.StretchMove`-like move) by
     ``change``:
 
     .. code-block:: text
@@ -210,24 +214,14 @@ class AdjustStretchProposalScale(Update):
         af <= target:  f = min(supression_factor * target / af, max_change)
                        change = 1 - f
 
-    Every call prints the counters, the acceptance, the change factor and the new ``a``.
-
     Args:
         target_acceptance (float, optional): Target acceptance fraction. Default ``0.22``.
         supression_factor (float, optional): Damping factor (spelling as in the code).
             Default ``0.1``.
         max_change (float, optional): Cap on the factor in the formulas above. Default
             ``0.5``.
-        verbose (bool, optional): Stored; the printing happens regardless. Default
-            ``False``.
-
-    Note:
-        Two mismatches with the current sampler: ``backend.accepted`` has shape
-        ``(ntemps, nwalkers)``, so ``accepted[:, 0]`` is walker 0 at every temperature, not
-        the cold chain the code comment describes; and
-        :class:`~eryn.ensemble.EnsembleSampler` stores its moves as ``moves``, not
-        ``_moves``, so every call (the final print reads ``sampler._moves[0].a``) raises
-        ``AttributeError`` unless the sampler object provides ``_moves``.
+        verbose (bool, optional): Print the acceptance, the change factor and the new ``a``
+            at every call. Default ``False``.
     """
 
     def __init__(
@@ -245,7 +239,7 @@ class AdjustStretchProposalScale(Update):
         self.time = 0
 
     def __call__(self, iter, last_sample, sampler):
-        """Update ``sampler._moves[0].a`` as described on the class.
+        """Update ``sampler.moves[0].a`` as described on the class.
 
         Args:
             iter (int): Step counter passed by the sampler (unused).
@@ -254,14 +248,20 @@ class AdjustStretchProposalScale(Update):
                 first move is modified.
         """
 
+        backend = sampler.backend
+        # (nsamplers, ntemps, nwalkers), cold chain -> 0
+        accepted = np.reshape(backend.accepted, (-1, backend.ntemps, backend.nwalkers))[:, 0]
+        iteration = backend.iteration
+        if self.time > 0 and iteration == self.previous_iter:
+            # nothing was stored since the last call
+            return
+
         mean_af = 0.0
         change = 1.0
         if self.time > 0:
-            # cold chain -> 0
-            mean_af = np.mean(
-                (sampler.backend.accepted[:, 0] - self.previously_accepted)
-                / (sampler.backend.iteration - self.previous_iter)
-            )
+            # the counts sum over the repeats of each step
+            proposals = (iteration - self.previous_iter) * sampler.num_repeats_in_model
+            mean_af = np.mean((accepted - self.previously_accepted) / proposals)
 
             if mean_af > self.target_acceptance:
                 factor = self.supression_factor * (mean_af / self.target_acceptance)
@@ -270,16 +270,20 @@ class AdjustStretchProposalScale(Update):
                 change = 1 + self.supression_factor * factor
 
             else:
-                factor = self.supression_factor * (self.target_acceptance / mean_af)
-                if factor > self.max_change:
-                    factor = self.max_change
+                factor = self.max_change
+                if mean_af > 0:
+                    factor = min(
+                        self.supression_factor * (self.target_acceptance / mean_af), factor
+                    )
                 change = 1 - factor
 
-            sampler._moves[0].a *= change
+            sampler.moves[0].a *= change
 
-        self.previously_accepted = sampler.backend.accepted[:, 0].copy()
-        print(
-            self.previously_accepted, "\n", mean_af, change, "\n", sampler._moves[0].a
-        )
-        self.previous_iter = sampler.backend.iteration
+        self.previously_accepted = accepted.copy()
+        self.previous_iter = iteration
         self.time += 1
+        if self.verbose:
+            print(
+                f"Acceptance {mean_af:.3f}, change of the scale {change:.3f}, "
+                f"new scale {sampler.moves[0].a:.3f}"
+            )

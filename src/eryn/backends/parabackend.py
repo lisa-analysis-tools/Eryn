@@ -13,7 +13,6 @@ import numpy as np
 
 from ..state import ParaState
 from ..utils.utility import (
-    psrf,
     stepping_stone_log_evidence,
     thermodynamic_integration_log_evidence,
 )
@@ -242,33 +241,6 @@ class ParaBackend(object):
         """
         return self.get_value("log_prior", **kwargs)
 
-    # TODO check: keep/remove/document -- betas[:, :, None] misaligned if ntemps > 1; no callers
-    def get_log_posterior(self, temper: bool = False, **kwargs):
-        """Get the log-posterior ``beta * log_like + log_prior`` of every stored walker.
-
-        As written, the ``(nsteps, ngroups, ntemps)`` betas are expanded as
-        ``betas[:, :, None]``, which only lines up with the
-        ``(nsteps, ngroups, ntemps, nwalkers)`` log-likelihood when ``ntemps == 1``.
-
-        Args:
-            temper: If ``True``, weight the log-likelihood by the stored inverse
-                temperatures; otherwise use ``beta = 1``. Default ``False``.
-            **kwargs: ``thin`` and ``discard``, forwarded to :meth:`get_value`.
-
-        Returns:
-            np.ndarray: Log-posterior, intended shape ``(nsteps, ngroups, ntemps, nwalkers)``.
-        """
-        if temper:
-            betas = self.get_betas(**kwargs)
-
-        else:
-            betas = np.ones_like(self.get_betas(**kwargs))
-
-        log_like = self.get_log_like(**kwargs)
-        log_prior = self.get_log_prior(**kwargs)
-
-        return betas[:, :, None] * log_like + log_prior
-
     def get_betas(self, **kwargs):
         """Get the stored inverse temperatures.
 
@@ -395,61 +367,6 @@ class ParaBackend(object):
             return (logZ, dlogZ)
         else:
             return logZ
-
-    # TODO check: keep/remove/document -- broken: needs branch_names/ndims/get_inds; no callers
-    def get_gelman_rubin_convergence_diagnostic(
-        self, discard=0, thin=1, doprint=True, **psrf_kwargs
-    ):
-        """Gelman-Rubin diagnostic copied from :class:`~eryn.backends.Backend` (not working).
-
-        It reads ``self.branch_names``, ``self.ndims`` and ``self.get_inds``, which
-        :class:`ParaBackend` does not define, and indexes :meth:`get_chain` (an array) by
-        branch name, so it raises before computing anything.
-        """
-        Rhat_all_branches = dict()
-        # Loop over the different models
-        for branch in self.branch_names:
-            Rhat = dict()  # Initialize
-            # Loop over the temperatures
-            for temp in range(self.ntemps):
-                # Get all the chains per branch
-                chains = self.get_chain(discard=discard, thin=thin)[branch][:, temp]
-
-                # Handle the cases of multiple leaves on a given branch
-                if chains.shape[2] == 1:
-                    # If no multiple leaves, we squeeze and transpose to the
-                    # right shape to pass to the psrf function, which is  (nwalkers, nsamples, ndim)
-                    chains_in = chains.squeeze().transpose((1, 0, 2))
-                else:
-                    # Project onto the model dim all chains [in case of RJ and multiple leaves per branch]
-                    inds = self.get_inds(discard=discard, thin=thin)[branch][
-                        :, temp
-                    ]  # [t, w, nleavesmax, dim]
-                    min_leaves = inds.sum(axis=(0, 2)).min()
-                    tmp = [inds[:, w].flatten() for w in range(self.nwalkers)]
-                    keep = [np.where(tmp[w])[0][:min_leaves] for w in range(len(tmp))]
-                    chains_in = np.asarray(
-                        [
-                            chains[:, w].reshape(-1, self.ndims[branch])[keep[w]]
-                            for w in range(self.nwalkers)
-                        ]
-                    )
-
-                Rhat[temp] = psrf(chains_in, self.ndims[branch], **psrf_kwargs)
-            Rhat_all_branches[branch] = Rhat  # Store the Rhat per branch
-
-        if doprint:  # Print table of results
-            print("  Gelman-Rubin diagnostic \n  <R̂>: Mean value for all parameters\n")
-            print("  --------------")
-            for branch in self.branch_names:
-                print(f" Model: {branch}")
-                print("   T \t <R̂>")
-                print("  --------------")
-                for temp in range(self.ntemps):
-                    print(f"   {temp:01d}\t{np.mean(Rhat_all_branches[branch][temp]):3.2f}")
-                print("\n")
-
-        return Rhat_all_branches
 
     @property
     def shape(self):

@@ -25,7 +25,7 @@ except (ModuleNotFoundError, ImportError):
 
     gpu_available = False
 
-from ..prior import ProbDistContainer
+from ..priors import ProbDistContainer
 from ..utils.utility import groups_from_inds
 from .rj import ReversibleJumpMove
 
@@ -55,34 +55,6 @@ def logsumexp(a, axis=None, xp=None):
 
     sum_of_exp = xp.exp(ds).sum(axis=axis)
     return max + xp.log(sum_of_exp)
-
-# TODO check: keep/remove/document -- duplicate; shadowed by the identical definition below
-def get_mt_computations(logP, log_proposal_pdf, symmetric=False, xp=None):
-
-    if xp is None:
-        xp = np
-
-        # set weights based on if symmetric
-    if symmetric:
-        log_importance_weights = logP
-    else:
-        log_importance_weights = logP - log_proposal_pdf
-
-    # get the sum of weights
-    log_sum_weights = logsumexp(log_importance_weights, axis=-1, xp=xp)
-
-    # probs = wi / sum(wi)
-    log_of_probs = log_importance_weights - log_sum_weights[:, None]
-
-    # probabilities to choose try
-    probs = xp.exp(log_of_probs)
-
-    # draw based on likelihood
-    inds_keep = (
-        probs.cumsum(1) > xp.random.rand(probs.shape[0])[:, None]
-    ).argmax(1)
-
-    return log_importance_weights, log_sum_weights, inds_keep
 
 
 def get_mt_computations(logP, log_proposal_pdf, symmetric=False, xp=None):

@@ -2,7 +2,7 @@
 
 Eryn is an advanced MCMC sampler. It has the capability to run with parallel tempering, multiple model types, and unknown counts within each model type using Reversible Jump MCMC techniques. It can also advance many fully independent sampler runs at once (the optional `nsamplers` axis on the Ensemble Sampler), batching their likelihood and prior evaluations into single calls to keep a GPU busy. Eryn is heavily based on [emcee](https://emcee.readthedocs.io/en/stable/). The `emcee` base structure with the Ensemble Sampler, State objects, proposal setup, and storage backends is carried over into Eryn with small changes to account for the increased complexity. In a simple sense, Eryn is an advanced (and slightly more complicated) version of `emcee`. 
 
-If you use Eryn in your publication, please cite the paper [arXiv:2303.02164](https://arxiv.org/abs/2303.02164), its [zenodo](https://zenodo.org/records/17162828), and [emcee](https://emcee.readthedocs.io/en/stable/). The documentation for Eryn can be found here: [lisa-analysis-tools.github.io/Eryn](https://lisa-analysis-tools.github.io/Eryn). You will find the code on Github: [github.com/lisa-analysis-tools/Eryn](https://github.com/lisa-analysis-tools/Eryn). 
+If you use Eryn in your publication, please cite the paper [arXiv:2303.02164](https://arxiv.org/abs/2303.02164), its [zenodo](https://doi.org/10.5281/zenodo.7688361), and [emcee](https://emcee.readthedocs.io/en/stable/). The documentation for Eryn can be found here: [lisa-analysis-tools.github.io/Eryn](https://lisa-analysis-tools.github.io/Eryn). You will find the code on Github: [github.com/lisa-analysis-tools/Eryn](https://github.com/lisa-analysis-tools/Eryn). 
 
 ## Getting Started
 
@@ -39,7 +39,7 @@ state = sampler.run_mcmc(start, 100, progress=False)
 chain = sampler.get_chain()["model_0"]
 ```
 
-See [examples notebook](https://github.com/lisa-analysis-tools/Eryn/blob/main/examples/Eryn_tutorial.ipynb) for more info. You can also navigate the [Documentation](https://lisa-analysis-tools.github.io/Eryn/index.html) pages.
+See [examples notebook](https://github.com/lisa-analysis-tools/Eryn/blob/main/examples/Eryn_tutorial.ipynb) for more info. If you do not know the number of sources in your data, go on with the [group stretch tutorial](https://github.com/lisa-analysis-tools/Eryn/blob/main/examples/Group_stretch_tutorial.ipynb). You can also navigate the [Documentation](https://lisa-analysis-tools.github.io/Eryn/index.html) pages: the page "Ensemble" shows how to store a run and go on with it, and how to tell whether it has converged.
 
 
 ### Prerequisites
@@ -60,6 +60,21 @@ In the main directory of the package run in the terminal:
 ```
 python -m unittest discover
 ```
+
+
+## The packages
+
+You can use Eryn on its own, for any kind of data. It is also the sampler of a family of packages for the analysis of data from LISA. For those, install `lisaanalysistools` with a few extras, and you get the others with it.
+
+| Package | Import | What it is for | Install it yourself? |
+|---|---|---|---|
+| [lisaanalysistools](https://lisa-analysis-tools.github.io/lisa-analysis-tools/) | `lisatools` | detector, noise, signals, likelihoods, global fit | **yes** |
+| [gbgpu](https://lisa-analysis-tools.github.io/GBGPU/) | `gbgpu` | waveforms of galactic binaries | comes with the extra `gb` |
+| [bbhx](https://lisa-analysis-tools.github.io/BBHx/) | `bbhx` | waveforms of black hole binaries | comes with the extra `mbhb` |
+| **eryn** (this one) | `eryn` | the sampler: tempering, changing numbers of sources | comes along. Useful on its own, also outside LISA |
+| [gpubackendtools](https://lisa-analysis-tools.github.io/GPUBackendTools/) | `gpubackendtools` | the CPU and GPU code that all of them share | comes along |
+| [FastEMRIWaveforms](https://github.com/BlackHolePerturbationToolkit/FastEMRIWaveforms) | `few` | waveforms of extreme mass-ratio inspirals; a separate project | only for EMRIs |
+| [LATW](https://github.com/lisa-analysis-tools/LATW) | | the tutorials, as notebooks | to work through them |
 
 
 ## Contributing

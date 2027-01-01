@@ -30,7 +30,7 @@ from .moves import (
     TemperatureControl,
 )
 from .pbar import get_progress_bar
-from .prior import ProbDistContainer
+from .priors import ProbDistContainer
 from .state import State
 from .utils import PeriodicContainer, PlotContainer
 from .utils.utility import groups_from_inds
@@ -94,9 +94,9 @@ class EnsembleSampler(object):
               whose first column is the log-likelihood and the rest blobs.
 
             Walkers with no active leaf in any branch, or with a log-prior of ``-inf``, are
-            not evaluated: their log-likelihood is set to ``fill_zero_leaves_val``. As
-            written, :meth:`compute_log_like` reshapes the blobs to ``(ntemps, nwalkers)``,
-            so only a single blob column is supported. See the
+            not evaluated: their log-likelihood is set to ``fill_zero_leaves_val``, and
+            their blobs to 0. :meth:`get_blobs` returns the stored blobs, with the shape
+            ``(nsteps, ntemps, nwalkers, nblobs)``. See the
             `tutorial <https://lisa-analysis-tools.github.io/Eryn/Eryn_tutorial.html#>`_.
         priors (dict or ProbDistContainer): Prior of each branch. Accepted forms:
 
@@ -159,19 +159,10 @@ class EnsembleSampler(object):
             branch, chosen with equal probability (recommended with several branches).
             Any other str raises ``ValueError``. Giving ``rj_moves`` (anything but
             ``None``) requires ``moves``. Default ``None``.
-        dr_moves (bool or Move, optional): Delayed rejection for the default RJ move built
-            from ``rj_moves=True`` or a str (passed as its ``dr`` argument; ignored for
-            user-supplied RJ moves). ``True`` wraps a
-            :class:`~eryn.moves.DistributionGenerate` over the RJ move's generating
-            distribution (the priors) in
-            :class:`~eryn.moves.delayedrejection.DelayedRejection`; a move object is used as
-            the delayed-rejection proposal; ``None`` or ``False`` disables it. The wrapper
-            is built, but the delayed-rejection branch of
-            :meth:`~eryn.moves.ReversibleJumpMove.propose` is not implemented and raises
-            ``NotImplementedError`` on the first RJ proposal, so only ``None`` / ``False``
-            can run. Default ``None``.
-        dr_max_iter (int, optional): Maximum number of delayed-rejection iterations.
-            Default ``5``.
+        dr_moves (None or False, optional): Was meant for delayed rejection, which never
+            worked and is gone. Any other value raises ``NotImplementedError`` if the
+            sampler builds the reversible-jump move itself. Default ``None``.
+        dr_max_iter (int, optional): Not used. Default ``5``.
         args (list, optional): Extra positional arguments appended after the sampler's
             arguments in every ``log_like_fn`` call. Default ``None`` (none).
         kwargs (dict, optional): Extra keyword arguments for every ``log_like_fn`` call.
@@ -183,8 +174,8 @@ class EnsembleSampler(object):
             resumed (see Note). Default ``None``.
         vectorize (bool, optional): If ``True``, ``log_like_fn`` is called once for all
             walkers (see above) and ``pool`` is not used. Default ``False``.
-        blobs_dtype (numpy.dtype, optional): Stored as ``self.blobs_dtype``; not used by the
-            sampler. Default ``None``.
+        blobs_dtype (numpy.dtype, optional): Deprecated: it has never had an effect, and
+            gives a ``DeprecationWarning``. Default ``None``.
         plot_iterations (int, optional): Produce runtime diagnostic plots every
             ``plot_iterations`` yielded states in :meth:`run_mcmc` (not in
             :meth:`sample`). ``<= 0`` disables plotting; ``> 0`` is not supported with
@@ -297,11 +288,7 @@ class EnsembleSampler(object):
         When ``backend`` is already initialized (for example an existing HDF5 file), the
         sampler checks it against the configuration and resumes: the random state is read
         from the backend and the last stored sample becomes the default starting point, so
-        ``run_mcmc(None, nsteps)`` continues the chain. As written this fails for
-        untempered runs: the backend never writes ``betas`` there, but the restored
-        :class:`~eryn.state.State` still carries the (zero or uninitialized) stored rows,
-        and :meth:`sample` then assigns them to a ``None`` temperature control
-        (``AttributeError``).
+        ``run_mcmc(None, nsteps)`` continues the chain.
 
     Example:
         >>> import numpy as np
@@ -345,8 +332,8 @@ class EnsembleSampler(object):
         kwargs=None,
         backend=None,
         vectorize=False,
-        blobs_dtype=None,  # TODO check this
-        plot_iterations=-1,  # TODO: do plot stuff?
+        blobs_dtype=None,
+        plot_iterations=-1,
         plot_generator=None,
         plot_folder=None,
         periodic=None,
@@ -384,6 +371,10 @@ class EnsembleSampler(object):
         # setup emcee-like basics
         self.pool = pool
         self.vectorize = vectorize
+        if blobs_dtype is not None:
+            warnings.warn(
+                "blobs_dtype has no effect and will be removed.", DeprecationWarning, stacklevel=2
+            )
         self.blobs_dtype = blobs_dtype
 
         # turn things into lists/dicts if needed
@@ -440,6 +431,7 @@ class EnsembleSampler(object):
         self.branch_names = branch_names
         self.ndims = ndims
         self.nleaves_max = nleaves_max
+        self._check_priors()
 
         # setup temperaing information
         # default is no temperatures
@@ -478,7 +470,8 @@ class EnsembleSampler(object):
         if moves is None:
             if rj_moves is not None:
                 raise ValueError(
-                    "If providing rj_moves, must provide moves kwarg as well."
+                    "rj_moves add and remove sources. Give a move for their parameters as well, for "
+                    "example moves=NearestGroupStretchMove(...) or moves=GaussianMove(...)."
                 )
 
             # defaults to stretch move
@@ -551,7 +544,6 @@ class EnsembleSampler(object):
                         nleaves_max=self.nleaves_max,
                         nleaves_min=self.nleaves_min,
                         dr=dr_moves,
-                        dr_max_iter=dr_max_iter,
                         tune=False,
                         temperature_control=self.temperature_control,
                         gibbs_sampling_setup=gibbs_sampling_setup,
@@ -569,7 +561,6 @@ class EnsembleSampler(object):
                         nleaves_max=self.nleaves_max,
                         nleaves_min=self.nleaves_min,
                         dr=dr_moves,
-                        dr_max_iter=dr_max_iter,
                         tune=False,
                         temperature_control=self.temperature_control,
                         gibbs_sampling_setup=gibbs_sampling_setup,
@@ -592,7 +583,6 @@ class EnsembleSampler(object):
                             nleaves_max=self.nleaves_max,
                             nleaves_min=self.nleaves_min,
                             dr=dr_moves,
-                            dr_max_iter=dr_max_iter,
                             tune=False,
                             temperature_control=self.temperature_control,
                             gibbs_sampling_setup=gibbs_sampling_setup,
@@ -637,9 +627,7 @@ class EnsembleSampler(object):
             # warn if base stretch is used
             for move in self.moves:
                 if type(move) == StretchMove:
-                    warnings.warn(
-                        "If using revisible jump, using the Stretch Move for in-model proposals is not advised. It will run and work, but it will not be using the correct complientary group of parameters meaning it will most likely be very inefficient."
-                    )
+                    move.warn_unused_leaves()
 
         # make sure moves have temperature module
         if self.temperature_control is not None:
@@ -791,11 +779,13 @@ class EnsembleSampler(object):
                     self.ndims[name],
                 )
                 if shape != test_shape:
+                    axes = "ntemps, nwalkers, nleaves_max, ndim"
+                    if self.nsamplers > 1:
+                        axes = "nsamplers, " + axes
                     raise ValueError(
-                        (
-                            f"the shape of the backend ({shape}) is incompatible with the "
-                            f"shape of the sampler ({test_shape} for model {name})"
-                        )
+                        f"The backend holds a run with other numbers ({axes}) for {name!r}: it has "
+                        f"{tuple(int(n) for n in shape)}, and this sampler {tuple(test_shape)}. To go on "
+                        "with the run, take its numbers. For a new run, take a new file."
                     )
 
             # Get the last random state
@@ -820,7 +810,6 @@ class EnsembleSampler(object):
         self.all_walkers = self.nwalkers * self.ntemps_eff
 
         # prepare plotting
-        # TODO: adjust plotting maybe?
         self.plot_iterations = plot_iterations
 
         if self.nsamplers > 1 and plot_iterations > 0:
@@ -963,6 +952,29 @@ class EnsembleSampler(object):
         self.key_order = {key: value.key_order for key, value in self._priors.items()}
         return
 
+    def _check_priors(self):
+        """Every branch needs a prior, and every parameter."""
+        if "all_models_together" in self.priors:
+            return
+        for name in self.branch_names:
+            if name not in self.priors:
+                raise ValueError(
+                    f"There is no prior for the branch {name!r}. The priors have the names "
+                    f"{list(self.priors)}. Write priors={{{name!r}: ...}}."
+                )
+            prior, ndim = self.priors[name], self.ndims[name]
+            if not isinstance(prior, ProbDistContainer) or prior.ndim == ndim:
+                continue
+            if prior.ndim > ndim:
+                raise ValueError(
+                    f"Branch {name!r} has {ndim} parameters, and its priors are for {prior.ndim}."
+                )
+            raise ValueError(
+                f"Branch {name!r} has {ndim} parameters, and its priors are only for the first "
+                f"{prior.ndim}. Without a prior a parameter may go anywhere, to infinity if the likelihood lets "
+                "it. Give every parameter one, for example UniformDistribution(low, high) with wide limits."
+            )
+
     @property
     def iteration(self):
         """int: Number of steps stored in the backend (``backend.iteration``)."""
@@ -1059,11 +1071,10 @@ class EnsembleSampler(object):
                 ``1``.
             tune (bool, optional): If ``True``, call ``move.tune(state, accepted)`` after
                 every proposal. Default ``False``.
-            skip_initial_state_check (bool, optional): If ``False``, the intent is to raise
-                ``ValueError`` when the initial walkers are not linearly independent
-                (:func:`walkers_independent`, without reversible jump). As written the check
-                reads ``state.coords``, which :class:`State` does not define, so ``False``
-                raises ``AttributeError``. Default ``True``.
+            skip_initial_state_check (bool, optional): If ``False``, raise ``ValueError``
+                when the initial walkers are not linearly independent
+                (:func:`walkers_independent` on the parameters of all branches together).
+                Not checked with reversible jump. Default ``True``.
             thin_by (int, optional): Proposal iterations per stored / yielded state, so
                 ``iterations * thin_by`` proposal iterations are made. Replaced by
                 ``self.override_thin_by`` when that attribute exists. Default ``1``.
@@ -1084,9 +1095,8 @@ class EnsembleSampler(object):
                 ``log_like`` or ``log_prior`` with the wrong shape; a state with another
                 ``nsamplers``; a NaN or infinite initial ``log_like`` / ``log_prior`` on a
                 running sampler; or ``thin_by <= 0``.
-            AttributeError: ``skip_initial_state_check=False`` (see above), or the state
-                carries ``betas`` while the sampler is untempered (``temperature_control``
-                is ``None``), as for a state restored from an untempered backend.
+            AttributeError: The state carries ``betas`` while the sampler is untempered
+                (``temperature_control`` is ``None``).
         """
         if iterations is None and store:
             raise ValueError("'store' must be False when 'iterations' is None")
@@ -1160,9 +1170,10 @@ class EnsembleSampler(object):
                 self.ndims[name],
             ):
                 raise ValueError(
-                    f"incompatible input dimensions for branch {name}: folded shape "
-                    f"{branch.shape} vs expected "
-                    f"{(self.ntemps_eff, self.nwalkers, self.nleaves_max[name], self.ndims[name])}"
+                    f"incompatible input dimensions for branch {name}: the start has the shape "
+                    f"{branch.shape}, and the sampler needs "
+                    f"{(self.ntemps_eff, self.nwalkers, self.nleaves_max[name], self.ndims[name])}, "
+                    "which is (ntemps, nwalkers, nleaves_max, ndim)"
                     + (
                         " (for nsamplers > 1, provide coordinates with shape "
                         f"({self.nsamplers}, {self.ntemps}, {self.nwalkers}, nleaves_max, ndim))"
@@ -1172,14 +1183,16 @@ class EnsembleSampler(object):
                 )
 
         # do an initial state check if is requested and we are not using reversible jump
-        if (not skip_initial_state_check) and (
-            not walkers_independent(state.coords) and not self.has_reversible_jump
-        ):
-            raise ValueError(
-                "Initial state has a large condition number. "
-                "Make sure that your walkers are linearly independent for the "
-                "best performance"
-            )
+        if not skip_initial_state_check and not self.has_reversible_jump:
+            all_coords = [
+                c.reshape(c.shape[:2] + (1, -1)) for c in state.branches_coords.values()
+            ]
+            if not walkers_independent(np.concatenate(all_coords, axis=-1)):
+                raise ValueError(
+                    "Initial state has a large condition number. "
+                    "Make sure that your walkers are linearly independent for the "
+                    "best performance"
+                )
 
         # get log prior and likelihood if not provided in the initial state
         if state.log_prior is None:
@@ -1237,8 +1250,12 @@ class EnsembleSampler(object):
         if np.any(np.isnan(state.log_prior[check_rows])):
             raise ValueError("The initial log_prior was NaN")
 
-        if np.any(np.isinf(state.log_prior[check_rows])):
-            raise ValueError("The initial log_prior was +/- infinite")
+        outside = np.isinf(state.log_prior[check_rows])
+        if np.any(outside):
+            raise ValueError(
+                f"The initial log_prior was +/- infinite: {outside.sum()} of {outside.size} walkers "
+                "start outside of the prior. Points inside come from the rvs method of a prior."
+            )
 
         # Check that the thin keyword is reasonable.
         thin_by = int(thin_by)
@@ -1386,8 +1403,8 @@ class EnsembleSampler(object):
         if initial_state is None:
             if self._previous_state is None:
                 raise ValueError(
-                    "Cannot have `initial_state=None` if run_mcmc has never "
-                    "been called."
+                    "`initial_state=None` goes on from an earlier run, and there is none: run_mcmc "
+                    "has not been called, and the backend has no stored step. Give a starting point."
                 )
             initial_state = self._previous_state
 
@@ -1415,9 +1432,8 @@ class EnsembleSampler(object):
         i = 0
         for results in self.sample(initial_state, iterations=nsteps, **kwargs):
             # diagnostic plots
-            # TODO: adjust diagnostic plots
             if self.plot_iterations > 0 and (i + 1) % (self.plot_iterations) == 0:
-                self.plot_generator.produce_plots(sampler=self)  # TODO: remove defaults
+                self.plot_generator.produce_plots(sampler=self)
 
             # check for stopping before updating
             if (
@@ -1515,7 +1531,7 @@ class EnsembleSampler(object):
                 prior_out_temp = self.priors[name].logpdf(x_in[name])
 
                 # arrange prior values by leaf groups
-                # TODO: vectorize this?
+                # A loop over the groups is slow; see docs/source/general/todos.rst
                 for i in np.unique(leaf_groups[name]):
                     # which members are in the leaf group i
                     inds_temp = np.where(leaf_groups[name] == i)[0]
@@ -1628,10 +1644,8 @@ class EnsembleSampler(object):
         Returns:
             tuple[np.ndarray, np.ndarray | None]: The log-likelihood, shape
             ``(ntemps, nwalkers)``, and the blobs (``None`` when ``log_like_fn`` returns no
-            blobs). The blobs are reshaped to ``(ntemps, nwalkers)``, which only succeeds
-            for exactly one blob column; more columns raise ``ValueError`` in the reshape.
-            If every walker has a ``-inf`` log-prior, a warning is issued and
-            ``(full -1e300 array, None)`` is returned.
+            blobs), shape ``(ntemps, nwalkers, nblobs)``. If every walker has a ``-inf``
+            log-prior, a warning is issued and ``(full -1e300 array, None)`` is returned.
 
         Raises:
             ValueError: An infinite or NaN coordinate on an active leaf; both ``supps`` and
@@ -1681,7 +1695,7 @@ class EnsembleSampler(object):
                 and branch_supps[key] is not None
                 and "inds_keep" in branch_supps[key]
             ):
-                # TODO: indicate specialty of inds_keep in branch_supp
+                # "inds_keep" is a reserved name; see docs/source/general/todos.rst
                 branch_supps[key][inds_bad] = {"inds_keep": False}
 
         # take information out of dict and spread to x1..xn
@@ -1875,6 +1889,12 @@ class EnsembleSampler(object):
             # get results and turn into an array
             results = np.asarray(list(map_func(self.log_like_fn, args_in)))
 
+        if self.vectorize and np.shape(results)[:1] != (len(unique_groups),):
+            raise ValueError(
+                "With vectorize=True the likelihood has to return an array with one number for each of "
+                f"the {len(unique_groups)} walkers of this call. It returned {type(results).__name__} "
+                f"with the shape {np.shape(results)}."
+            )
         assert isinstance(results, np.ndarray)
 
         # -1e300 because -np.inf screws up state acceptance transfer in proposals
@@ -1896,11 +1916,15 @@ class EnsembleSampler(object):
             # deal with blobs
             _blobs_out = np.zeros((nwalkers_all, results.shape[1] - 1))
             _blobs_out[unique_groups] = results[:, 1:]
-            blobs_out = _blobs_out.reshape(ntemps, nwalkers)
+            blobs_out = _blobs_out.reshape(ntemps, nwalkers, -1)
 
         elif results.dtype == "object":
-            # TODO: check blobs and add this capability
-            raise NotImplementedError
+            if any(result is None for result in results):
+                raise ValueError("The likelihood returned None. Is its `return` missing?")
+            raise NotImplementedError(
+                "Blobs that are Python objects are not supported. Return an array of numbers "
+                "with the log-likelihood in the first column."
+            )
 
         else:
             # no blobs
@@ -1909,32 +1933,11 @@ class EnsembleSampler(object):
 
             blobs_out = None
 
-        if False:  # self.provide_supplemental:
-            # TODO: need to think about how to return information, we may need to add a function to do that
-            if branch_supps is not None:
-                for name_i, name in enumerate(branch_supps):
-                    if branch_supps[name] is not None:
-                        # TODO: better way to do this? limit to
-                        if "inds_keep" in branch_supps[name]:
-                            inds_back = branch_supps[name][:]["inds_keep"]
-                            inds_back2 = branch_supps_in[name]["inds_keep"]
-                        else:
-                            inds_back = inds_copy[name]
-                            inds_back2 = slice(None)
-                        try:
-                            branch_supps[name][inds_back] = {
-                                key: branch_supps_in_2[name_i][key][inds_back2]
-                                for key in branch_supps_in_2[name_i]
-                            }
-                        except ValueError:
-                            breakpoint()
-                            branch_supps[name][inds_back] = {
-                                key: branch_supps_in_2[name_i][key][inds_back2]
-                                for key in branch_supps_in_2[name_i]
-                            }
-
         if np.any(np.isnan(ll)):
-            raise ValueError("The likelihood function is returning Nan.")
+            raise ValueError(
+                f"The likelihood function is returning Nan, for {np.isnan(ll).sum()} of {len(ll)} "
+                "walkers. Return a very low number, -1e300, where there is no likelihood."
+            )
         
         # return Likelihood and blobs
         return ll.reshape(ntemps, nwalkers), blobs_out
@@ -1975,8 +1978,6 @@ class EnsembleSampler(object):
 
     # The getters below forward to the backend; each takes the docstring of the
     # matching Backend method through the ``__doc__`` assignment after its def.
-    # Exception: get_log_like is assigned Backend.get_log_prior.__doc__ (a code
-    # slip), so its rendered help describes the log-prior.
     def get_chain(self, **kwargs):
         return self.get_value("chain", **kwargs)
 
@@ -1990,7 +1991,7 @@ class EnsembleSampler(object):
     def get_log_like(self, **kwargs):
         return self.backend.get_log_like(**kwargs)
 
-    get_log_like.__doc__ = Backend.get_log_prior.__doc__
+    get_log_like.__doc__ = Backend.get_log_like.__doc__
 
     def get_log_prior(self, **kwargs):
         return self.backend.get_log_prior(**kwargs)

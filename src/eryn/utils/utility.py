@@ -101,12 +101,26 @@ def get_acf(x, axis=0, fast=False):
     return acf / acf[tuple(m)]
 
 
-def get_integrated_act(x, axis=0, window=50, fast=False, average=True):
-    """Integrated autocorrelation time with a fixed window.
+def _automatic_window(acf):
+    """Integrated autocorrelation times with a window for each, along axis 0 of ``acf``.
+
+    The window is the first lag that is at least five times the time up to there (Sokal's rule, as in
+    ``emcee``): a shorter one cuts off a part of the sum, a longer one adds noise. If the series is too short
+    for that, all lags count.
+    """
+    tau = 2.0 * np.cumsum(acf, axis=0) - 1.0
+    lags = np.arange(len(acf)).reshape((-1,) + (1,) * (acf.ndim - 1))
+    enough = lags >= 5.0 * tau
+    enough[-1] = True
+    return np.take_along_axis(tau, np.argmax(enough, axis=0)[None], axis=0)[0]
+
+
+def get_integrated_act(x, axis=0, window=None, fast=False, average=True):
+    """Integrated autocorrelation time.
 
     ``tau = 1 + 2 * sum(acf[1:window])`` along the time axis, with the ACF from
     :func:`get_acf` (see Sokal's notes on MCMC and sample estimators for autocorrelation
-    times).
+    times). The result is too small for a series that is shorter than about 50 times ``tau``.
 
     Args:
         x (np.ndarray or dict): Time series with time on axis 0; or a dict
@@ -116,12 +130,14 @@ def get_integrated_act(x, axis=0, window=50, fast=False, average=True):
             ``(nsteps, ntemps, nwalkers, nleaves_max * ndim)`` and concatenated on the last
             axis.
         axis (int, optional): Time axis; only ``0`` is supported. Default ``0``.
-        window (int, optional): Window end: lags ``1 .. window - 1`` are summed. Default
-            ``50``.
+        window (int, optional): Window end: lags ``1 .. window - 1`` are summed. Default ``None``:
+            about five times the result, for each series (each parameter, after the average over the
+            walkers). With a number it is the same for all; if it is shorter than five times the
+            result, the result is too small, and it is never above ``2 * window - 1``.
         fast (bool, optional): Forwarded to :func:`get_acf`. Default ``False``.
-        average (bool, optional): If ``True``, average ``tau`` over axis 1 of the result,
-            i.e. axis 2 of the input (the walkers of a ``(nsteps, ntemps, nwalkers, ...)``
-            chain); needs an input of at least 3 dimensions. Default ``True``.
+        average (bool, optional): If ``True``, average over axis 2 of the input (the walkers of a
+            ``(nsteps, ntemps, nwalkers, ...)`` chain): the ACF, and so ``tau``. Needs an input of at
+            least 3 dimensions. Default ``True``.
 
     Returns:
         float, np.ndarray or dict: A float for 1-D ``x``; otherwise an array of shape
@@ -139,8 +155,7 @@ def get_integrated_act(x, axis=0, window=50, fast=False, average=True):
     """
 
     if axis != 0:
-        # TODO: need to check this
-        raise NotImplementedError
+        raise NotImplementedError("Only axis=0 is implemented: the steps have to come first.")
 
     # Compute the autocorrelation function.
     if isinstance(x, dict):
@@ -164,19 +179,11 @@ def get_integrated_act(x, axis=0, window=50, fast=False, average=True):
 
     f = get_acf(x_in, axis=axis, fast=fast)
 
-    # Special case 1D for simplicity.
-    if len(f.shape) == 1:
-        return 1 + 2 * np.sum(f[1:window])
+    # the walkers; for a fixed window the average of their times is the same
+    if average and f.ndim > 1:
+        f = np.average(f, axis=2)
 
-    # N-dimensional case.
-    m = [
-        slice(None),
-    ] * len(f.shape)
-    m[axis] = slice(1, window)
-    tau = 1 + 2 * np.sum(f[tuple(m)], axis=axis)
-
-    if average:
-        tau = np.average(tau, axis=1)
+    tau = _automatic_window(f) if window is None else 1 + 2 * np.sum(f[1:window], axis=0)
 
     if is_dict:
         splits = np.split(tau, ind_breaks, axis=-1)

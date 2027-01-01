@@ -13,21 +13,53 @@ Code TODOs
 -----------
 
 * :class:`eryn.moves.StretchMove`: add log proposal option used in ptemcee with a comparison.
+* :class:`eryn.moves.StretchMove` with unused leaves (reversible jump): raise an error, and point to :class:`eryn.moves.NearestGroupStretchMove`? It warns for now. It pairs leaves by their position in the array, which may be different sources, so it is inefficient. Before 1.2.8 it also gave wrong posteriors, as :class:`eryn.moves.GroupStretchMove` did. Now a run with births and deaths agrees with the exact answer (variance 1.004 +- 0.004 where 1 is exact). What is missing is a proof for that case, because an unused leaf keeps the position of its last source. *Open since December 2026.*
 * :mod:`eryn.moves.group`: Combine with red-blue where the stationary distribution is split in two according to two groups of walkers. Will guarantee detailed balance always.
+
+Open questions
+--------------
+
+A list for developers. Each entry says where it is, what is known, what would settle it, and since when it is open. When you add a TODO to the code, add it here too, and name this page in the comment. When one is settled, remove both. Last reviewed: 30 December 2026.
+
+**The group stretch has not run on a GPU.**
+:class:`eryn.moves.NearestGroupStretchMove` uses the array library of the move throughout (``use_gpu=True``), but all its tests ran on a CPU.
+*To settle it:* compare a run on a GPU with the CPU and with a known answer. *Open since December 2026.*
+
+**Blobs that are Python objects.**
+The sampler stores numbers next to the log-likelihood (``EnsembleSampler.compute_log_like``). Objects raise an error.
+*To settle it:* decide whether anybody needs them. *Open since 2021.*
+
+**Are supplemental objects copied, or shared?**
+``RedBlueMove`` takes a new array, in which the Python objects of an array of objects are the same as before (``moves/red_blue.py``). ``ReversibleJumpMove`` copies everything (``moves/rj.py``), which costs time and memory with large objects.
+*To settle it:* choose one rule, write it in the docstring of ``BranchSupplemental``, and test that a rejected proposal changes nothing. *Open since 2022.*
+
+**The name** ``inds_keep`` **in a branch supplemental.**
+If a branch supplemental has an entry with this name, the sampler sets it to ``False`` where the prior is zero (``EnsembleSampler.compute_log_like``). Nothing tells the user that the name is reserved.
+*To settle it:* document it with ``BranchSupplemental``, or pass the flags in another way. *Open since 2022.*
+
+**A misspelled argument of a move is ignored without a word.**
+``Move.__init__`` takes ``**kwargs`` and drops them, because moves with two parents pass the same arguments to both. The tutorial had ``n_iters_update`` in place of ``n_iter_update`` for years.
+*To settle it:* warn about a name that no ``__init__`` among the parents of the class knows. *Open since December 2026.*
+
+**Loops and copies that could be faster.**
+The prior is added up in a loop over all groups of leaves (``EnsembleSampler.compute_log_prior``), the births and deaths are chosen in a loop over all walkers (``moves/distgenrj.py``), and every temperature swap builds a new ``State`` (``moves/tempering.py``).
+*To settle it:* ``numpy.bincount`` for the first. For the second, a new order of the random numbers changes every seeded result. Measure before changing. *Open since 2021.*
+
+**The autocorrelation along another axis.**
+``get_integrated_act`` works with ``axis=0`` only (``utils/utility.py``).
+*To settle it:* implement it, or remove the argument. *Open since 2021.*
+
+**A stopping function based on the autocorrelation length.**
+``AutoCorrelationStop`` is in ``utils/stopping.py`` inside a string, so it cannot be used.
+*To settle it:* test it on a chain with a known autocorrelation length, or delete it. *Open since 2022.*
 
 Known Issues
 ------------
 
 Defects found while documenting the current code (a selection, not a complete list); most are also described in the docstrings of the objects named.
 
-* Delayed rejection (``EnsembleSampler(dr_moves=...)``, ``ReversibleJumpMove(dr=...)``) is not implemented: :meth:`eryn.moves.ReversibleJumpMove.propose` raises ``NotImplementedError`` when it is enabled.
-* :class:`eryn.ensemble.EnsembleSampler`: resuming an untempered run (default ``tempering_kwargs={}``) from an initialized backend raises ``AttributeError`` (a run started with ``tempering_kwargs=dict(ntemps=1)`` stores ``betas`` and resumes); ``sample(skip_initial_state_check=False)`` raises ``AttributeError``; a likelihood can return at most one blob column; ``EnsembleSampler.get_log_like`` shows the docstring of ``get_log_prior``; a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
+* :class:`eryn.ensemble.EnsembleSampler`: a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
+* :class:`eryn.moves.StretchMove` with births and deaths: a run that is continued from its backend stops with ``ValueError: At least one parameter value was NaN``. The backend gives ``nan`` for the leaves that are not in use, and the move takes them as partners. :class:`eryn.moves.NearestGroupStretchMove` does not.
 * :meth:`eryn.backends.Backend.get_info` raises ``ValueError`` for tempered, reversible-jump or ``nsamplers > 1`` runs (it calls ``get_autocorr_time`` unguarded).
-* :meth:`eryn.backends.Backend.get_value` (and the getters): a single string ``branch_names`` is not wrapped in a list; pass a list.
-* :meth:`eryn.backends.HDFBackend.save_step`: a lock error that reaches its retry handler raises ``NameError`` (the message formats an undefined name), so that outer retry loop never retries; :meth:`eryn.backends.HDFBackend.open` keeps its own retries.
 * :class:`eryn.moves.ReversibleJumpMove`: the ``tune`` attribute shadows :meth:`eryn.moves.Move.tune`, so ``sample(tune=True)`` with reversible-jump moves raises ``TypeError``.
-* :class:`eryn.utils.AdjustStretchProposalScale` raises ``AttributeError`` on every call with an :class:`eryn.ensemble.EnsembleSampler` (it reads ``sampler._moves``; the attribute is ``moves``).
-* :class:`eryn.moves.GaussianMove`: the diagonal form (a 1D vector of more than one variance) fails at construction; pass ``np.diag(variances)``.
 * :class:`eryn.moves.CombineMove`: reading ``accepted`` raises ``AttributeError`` (LISA Analysis Tools relies on that through ``hasattr``; read the docstring before changing it); pass bare moves, not ``(move, weight)`` tuples.
-* :class:`eryn.moves.DistributionGenerate`: with more than one active leaf per walker only one leaf's proposal term is kept.
-* :class:`eryn.backends.parabackend.ParaBackend`: ``get_gelman_rubin_convergence_diagnostic`` raises ``AttributeError``.

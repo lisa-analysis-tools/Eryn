@@ -14,8 +14,6 @@ from multiprocessing.sharedctypes import Value
 import numpy as np
 
 from ..state import State
-from .delayedrejection import DelayedRejection
-from .distgen import DistributionGenerate
 from .move import Move
 
 __all__ = ["ReversibleJumpMove"]
@@ -35,13 +33,9 @@ class ReversibleJumpMove(Move):
             argument, but required.
         nleaves_min (dict): ``{branch_name: int}`` minimum leaf count per branch. Keyword
             argument, but required.
-        dr (bool or Move, optional): Delayed rejection for rejected births. ``True`` wraps a
-            :class:`~eryn.moves.DistributionGenerate` from ``self.generate_dist`` (which
-            must already be set, as :class:`~eryn.moves.DistributionGenerateRJ` does);
-            a move instance is wrapped as given; ``None`` / ``False`` disables it. The
-            propose-time delayed-rejection branch is not implemented and raises
-            ``NotImplementedError``. Default ``None``.
-        dr_max_iter (int, optional): Maximum delayed-rejection iterations. Default ``5``.
+        dr (None or False, optional): Was meant for delayed rejection, which never worked and
+            is gone. Any other value raises ``NotImplementedError``. Default ``None``.
+        dr_max_iter (int, optional): Not used. Default ``5``.
         tune (bool, optional): Stored as ``self.tune``. Note that this instance attribute
             shadows the :meth:`~eryn.moves.Move.tune` method. Default ``False``.
         fix_change (int or None, optional): Force every walker to add (``+1``) or remove
@@ -53,13 +47,12 @@ class ReversibleJumpMove(Move):
     Raises:
         ValueError: ``nleaves_min`` / ``nleaves_max`` missing or not dicts, or
             ``fix_change`` not in ``(None, +1, -1)``.
+        NotImplementedError: ``dr`` is given.
 
     Attributes:
         nleaves_max (dict): See ``nleaves_max``.
         nleaves_min (dict): See ``nleaves_min``.
         fix_change (int or None): See ``fix_change``.
-        dr (:class:`~eryn.moves.delayedrejection.DelayedRejection`, None or False):
-            Delayed-rejection wrapper when enabled, else the ``dr`` value given.
     """
 
     def __init__(
@@ -88,24 +81,15 @@ class ReversibleJumpMove(Move):
         self.nleaves_max = nleaves_max
         self.nleaves_min = nleaves_min
         self.tune = tune
-        self.dr = dr
         self.fix_change = fix_change
         if self.fix_change not in [None, +1, -1]:
             raise ValueError("fix_change must be None, +1, or -1.")
 
-        # Decide if DR is desirable. TODO: Now it uses the prior generator, we need to
-        # think carefully if we want to use the in-model sampling proposal
-        if self.dr is not None and self.dr is not False:
-            if self.dr is True:  # Check if it's a boolean, then we just generate
-                # from prior (kills the purpose, but yields "healther" chains)
-                dr_proposal = DistributionGenerate(
-                    self.generate_dist, temperature_control=self.temperature_control
-                )
-            else:
-                # Otherwise pass given input
-                dr_proposal = self.dr
-
-            self.dr = DelayedRejection(dr_proposal, max_iter=dr_max_iter)
+        if dr is not None and dr is not False:
+            raise NotImplementedError(
+                "Delayed rejection (dr, dr_moves) was never finished and is gone. "
+                "The unfinished code is in eryn before 1.3: eryn/moves/delayedrejection.py."
+            )
 
     def setup(self, branches_coords):
         """Hook run at the start of every :meth:`propose` (no-op here).
@@ -200,7 +184,6 @@ class ReversibleJumpMove(Move):
 
         Raises:
             ValueError: A split names no branch, or ``nleaves_min > nleaves_max``.
-            NotImplementedError: Delayed rejection (``dr``) is enabled.
         """
         # this exposes anywhere in the proposal class to this information
 
@@ -322,7 +305,7 @@ class ReversibleJumpMove(Move):
             # setup supplemental information
 
             if state.supplemental is not None:
-                # TODO: should there be a copy?
+                # a full copy; see docs/source/general/todos.rst
                 new_supps = deepcopy(state.supplemental)
 
             else:
@@ -352,7 +335,7 @@ class ReversibleJumpMove(Move):
             self.fix_logp_gibbs(branch_names_run, inds_run, logp, new_inds)
 
             if hasattr(self, "mt_ll"):
-                logl = self.mt_ll.reshape(ntemps, nwalkers)
+                logl, new_blobs = self.mt_ll.reshape(ntemps, nwalkers), None
 
             else:
                 # Compute the ln like of the proposed position.
@@ -385,47 +368,17 @@ class ReversibleJumpMove(Move):
                 q,
                 log_like=logl,
                 log_prior=logp,
-                blobs=None,
+                blobs=new_blobs,
                 inds=new_inds,
                 supplemental=new_supps,
                 branch_supplemental=branches_supps_new,
             )
             state = self.update(state, new_state, accepted)
 
-            # apply delayed rejection to walkers that are +1
-            # TODO: need to reexamine this a bit. I have a feeling that only applying
-            # this to +1 may not be preserving detailed balance. You may need to
-            # "simulate it" for -1 similar to what we do in multiple try
-            if self.dr:
-                raise NotImplementedError(
-                    "Delayed Rejection will be implemented soon. Check for updated versions."
-                )
-                # for name, branch in state.branches.items():
-                #     # We have to work with the binaries added only.
-                #     # We need the a) rejected points, b) the model,
-                #     # c) the current state, d) the indices where we had +1 (True),
-                #     # and the e) factors.
-                inds_for_change = {}
-                for name in branch_names_run:
-                    inds_for_change[name] = {
-                        "+1": np.argwhere(new_inds[name] & (~state.branches[name].inds))
-                    }
-
-                state, accepted = self.dr.propose(
-                    lnpdiff,
-                    accepted,
-                    model,
-                    state,
-                    new_state,
-                    new_inds,
-                    inds_for_change,
-                    factors,
-                )  # model, state
-
             # If RJ is true we control only on the in-model step, so no need to do it here as well
             # In most cases, RJ proposal is has small acceptance rate, so in the end we end up
             # switching back what was swapped in the previous in-model step.
-            # TODO: MLK: I think we should allow for swapping but no adaptation.
+            # So: swaps, but no adaptation of the ladder.
 
         if self.temperature_control is not None and not self.prevent_swaps:
             state = self.temperature_control.temper_comps(state, adapt=False)

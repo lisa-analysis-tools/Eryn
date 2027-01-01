@@ -19,8 +19,10 @@ given, and calls :meth:`PlotContainer.produce_plots` every ``plot_iterations`` s
 
 Importing this module (which :mod:`eryn.utils` and :mod:`eryn.ensemble` do) imports
 corner, matplotlib, pandas and seaborn, applies the ``scienceplots`` ``"science"`` style
-when that package is installed, and sets the global matplotlib font size to 16.
+when that package is installed (without LaTeX text if there is no ``latex``), and sets the
+global matplotlib font size to 16.
 """
+import logging
 import os
 from shutil import which
 import typing
@@ -37,11 +39,16 @@ from matplotlib.patches import Ellipse, Rectangle
 from eryn.utils.updates import UpdateStep
 from eryn.utils.utility import get_integrated_act, stepping_stone_log_evidence
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_PALETTE = "icefire"
 
 try:
     import scienceplots
     plt.style.use(['science'])
+    # the style asks for LaTeX: without an installation, every figure of the user would fail
+    if not which("latex"):
+        mpl.rcParams["text.usetex"] = False
 except (ImportError, ModuleNotFoundError, AttributeError):
     pass
 
@@ -57,7 +64,7 @@ def setup_plotting():
 
     Applies the ``scienceplots`` ``"science"`` style when available, sets the font size to
     16, and enables LaTeX text with a Palatino serif font when a ``latex`` executable is on
-    ``PATH``; otherwise prints a notice and disables ``text.usetex``. Called by
+    ``PATH``; otherwise logs a notice and disables ``text.usetex``. Called by
     :class:`PlotContainer` on construction. Changes ``matplotlib.rcParams`` globally.
     """
     try:
@@ -76,7 +83,7 @@ def setup_plotting():
             "font.serif": ["Palatino"],
         })
     else:
-        print("LaTeX not found. Using default matplotlib fonts.")
+        logger.info("LaTeX not found. Using default matplotlib fonts.")
         mpl.rcParams.update({
             "text.usetex": False,
         })
@@ -497,8 +504,7 @@ def plot_loglikelihood(logl, filename=None):
 
         save_or_show(grid.figure, filename.replace('.png', '_facet.png') if filename else None)
     except Exception as e:
-        import logging
-        logging.getLogger(__name__).warning(
+        logger.warning(
             "Skipping per-walker log-likelihood facet plot: %s: %s", type(e).__name__, e
         )
         if grid is not None:
@@ -1068,7 +1074,7 @@ def plot_act_evolution(chain: dict,
         cold_chain = samples[:, 0, :, :, :].reshape(nsteps, 1, nwalkers, nleaves * ndim)
         #cold_chain = cold_chain[~np.isnan(cold_chain).any(axis=-1)] # remove NaNs
         if np.isnan(cold_chain).any(axis=-1).any():
-            print(f"Skipping ACT plot for branch {branch} due to NaNs in the cold chain.")
+            logger.warning("Skipping ACT plot for branch %s due to NaNs in the cold chain.", branch)
             continue
         tmp = []
         for i, point in enumerate(points):
@@ -1382,7 +1388,7 @@ class PlotContainer:
     log-likelihood and ``betas`` from the backend and writes the selected plot groups to
     ``<parent_folder>/<group>/`` (see the module docstring for the groups).
 
-    Construction calls :func:`setup_plotting` (global matplotlib style; prints a notice if
+    Construction calls :func:`setup_plotting` (global matplotlib style; logs a notice if
     LaTeX is missing) and creates ``parent_folder``.
 
     Args:
@@ -1521,11 +1527,6 @@ class PlotContainer:
 
         Raises:
             NotImplementedError: If the backend has ``nsamplers > 1``.
-
-        Note:
-            With ``sampler=None`` the ``advanced`` group raises ``UnboundLocalError`` (a
-            ``NameError``): the fallback test ``hasattr(self.backend, moves)`` reads the
-            not-yet-assigned local ``moves`` instead of the string ``"moves"``.
         """
 
         if getattr(self.backend, "nsamplers", 1) > 1:
@@ -1582,7 +1583,7 @@ class PlotContainer:
                 
                 if sampler is not None:
                     moves = sampler.moves
-                elif hasattr(self.backend, moves):
+                elif hasattr(self.backend, "moves"):
                     moves = self.backend.moves
                 else:
                     moves = None

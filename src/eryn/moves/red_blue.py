@@ -6,6 +6,7 @@ and proposes each sub-ensemble in turn against the CURRENT positions of the othe
 complement), as in Foreman-Mackey et al. (2013). Subclasses supply ``get_proposal``; the
 stock one is :class:`~eryn.moves.StretchMove`.
 """
+import inspect
 import warnings
 from abc import ABC
 from copy import deepcopy
@@ -63,7 +64,7 @@ class RedBlueMove(Move, ABC):
         """
 
     @classmethod
-    def get_proposal(self, sample, complement, random, gibbs_ndim=None):
+    def get_proposal(self, sample, complement, random, gibbs_ndim=None, s_inds_all=None):
         """Propose new coordinates for one sub-ensemble (implemented by subclasses).
 
         Args:
@@ -73,10 +74,11 @@ class RedBlueMove(Move, ABC):
                 ``(ntemps, nsub_j, nleaves_max, ndim)`` coordinate array per OTHER
                 sub-ensemble, used to build the proposal for ``sample``.
             random (object): Sampler random state (``model.random``).
-            gibbs_ndim (int, optional): Number of parameters actually being moved in this
-                Gibbs split; :meth:`propose` passes a scalar (the stock
-                :meth:`~eryn.moves.StretchMove.adjust_factors` cannot take an array). See the
-                tutorial. Default ``None``.
+            gibbs_ndim (int or np.ndarray, optional): Number of parameters actually moved, a
+                scalar or one value per walker, ``(ntemps, nsub)``. Default ``None``.
+            s_inds_all (dict, optional): ``{branch_name: inds}`` of the walkers to move,
+                boolean ``(ntemps, nsub, nleaves_max)``. Only these leaves move. Default
+                ``None`` moves every leaf.
 
         Returns:
             tuple[dict, np.ndarray]: ``(q, factors)``: proposed coordinates with the shape
@@ -120,14 +122,17 @@ class RedBlueMove(Move, ABC):
 
         if nwalkers < 2 * ndim_total and not self.live_dangerously:
             raise RuntimeError(
-                "It is unadvisable to use a red-blue move "
-                "with fewer walkers than twice the number of "
-                "dimensions. If you would like to do this, please set live_dangerously"
-                "to True."
+                f"It is unadvisable to use a red-blue move with {nwalkers} walkers for {ndim_total} "
+                "parameters (of all leaves and branches together). Take at least twice as many walkers "
+                "as parameters, or make the move with live_dangerously=True."
             )
 
         # Run any move-specific setup.
         self.setup(state.branches)
+
+        # subclasses may have the get_proposal signature from before s_inds_all
+        params = inspect.signature(self.get_proposal).parameters.values()
+        pass_inds = any(p.name == "s_inds_all" or p.kind is p.VAR_KEYWORD for p in params)
 
         # Split the ensemble in half and iterate over these two halves.
         accepted = np.zeros((ntemps, nwalkers), dtype=bool)
@@ -174,11 +179,6 @@ class RedBlueMove(Move, ABC):
                         axis=1,
                     )
                     for name in state.branches
-                }
-
-                # the actual inds for the subset
-                real_inds_subset = {
-                    name: new_inds[name] for name in inds_going_for_proposal
                 }
 
                 # actual coordinates of subset
@@ -228,8 +228,9 @@ class RedBlueMove(Move, ABC):
                 )
 
                 # Get the move-specific proposal.
+                proposal_kwargs = {"s_inds_all": new_inds} if pass_inds else {}
                 q, factors = self.get_proposal(
-                    s, c, model.random, gibbs_ndim=gibbs_ndim
+                    s, c, model.random, gibbs_ndim=gibbs_ndim, **proposal_kwargs
                 )
 
                 # account for gibbs sampling
@@ -237,7 +238,8 @@ class RedBlueMove(Move, ABC):
 
                 # setup supplemental information
                 if state.supplemental is not None:
-                    # TODO: should there be a copy?
+                    # take_along_axis makes new arrays, but the objects in an array of
+                    # objects are shared; see docs/source/general/todos.rst
                     new_supps = BranchSupplemental(
                         state.supplemental.take_along_axis(all_inds_shaped, axis=1),
                         base_shape=(ntemps, nwalkers),
@@ -285,7 +287,7 @@ class RedBlueMove(Move, ABC):
                     branch_supps=new_branch_supps,
                 )
 
-                self.fix_logp_gibbs(branch_names_run, inds_run, logp, real_inds_subset)
+                self.fix_logp_gibbs(branch_names_run, inds_run, logp, new_inds)
 
                 # Compute the lnprobs of the proposed position.
                 logl, new_blobs = model.compute_log_like_fn(

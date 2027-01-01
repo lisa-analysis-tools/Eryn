@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Group ensemble moves: proposals built from a STATIONARY complement ("friends").
+"""Group moves: the partner of a leaf comes from a copy of the ensemble that stands still.
 
-:class:`GroupMove` is the reversible-jump-friendly cousin of :class:`~eryn.moves.RedBlueMove`:
-instead of the live positions of the other walkers, the complement is a frozen snapshot that
-subclasses build in :meth:`GroupMove.setup_friends` and query in
-:meth:`GroupMove.find_friends`, refreshed only every ``n_iter_update`` calls. The stock
-concrete move is :class:`~eryn.moves.GroupStretchMove`.
+:class:`~eryn.moves.RedBlueMove` takes the partner from the other walkers at their present
+positions. :class:`GroupMove` takes it from the group, a copy of the leaves that is made in
+:meth:`GroupMove.setup_friends` every ``n_iter_update`` calls. This works with births and deaths
+(reversible jump) too. The move that is ready to use is
+:class:`~eryn.moves.NearestGroupStretchMove`.
 """
 import warnings
 from abc import ABC
@@ -20,50 +20,52 @@ __all__ = ["GroupMove"]
 
 
 class GroupMove(Move, ABC):
-    """Abstract "group" ensemble move with a stationary complement.
+    """Base class of moves whose partner comes from a copy of the ensemble that stands still.
 
-    In moves like :class:`~eryn.moves.StretchMove` the complement used to build a proposal
-    is the current position of the other walkers. In a group move it is a stationary group
-    ("friends") that is rebuilt every ``n_iter_update`` calls to :meth:`propose`, from the
-    coordinates as they were at the START of that call, and held fixed in between. This is
-    the recommended in-model family under reversible jump (the sampler warns when a plain
-    :class:`~eryn.moves.StretchMove` is combined with RJ moves).
+    A **leaf** is one source of the model. With births and deaths (reversible jump) the same source
+    can have another leaf number in every walker. The leaf with the same number in another walker,
+    which :class:`~eryn.moves.StretchMove` takes as a partner, is then often another source.
 
-    Subclasses implement :meth:`setup_friends` (build the stationary group from the
-    branches), :meth:`find_friends` (return a complement point per proposed walker) and
-    ``get_proposal``; :meth:`fix_friends` is an optional hook for leaves born through RJ.
+    A group move keeps a copy of the leaves, the **group**. For each leaf that moves, it picks one
+    member of the group, the **friend**, and builds the proposal with it. The group is copied again
+    every ``n_iter_update`` calls of :meth:`propose`, from the positions at the start of that call,
+    and no more after ``freeze_after`` calls. In between it stands still. All walkers move at once
+    (:class:`~eryn.moves.RedBlueMove` moves them in two halves).
 
-    The acceptance of a group proposal assumes that the friend of a leaf is chosen
-    with the same probability from the current and from the proposed position, so
-    the friend choice must not depend on the current position of that leaf. Friends
-    recomputed from the current coordinates at every iteration (for example the
-    nearest points to each leaf, found in :meth:`setup`) break this assumption, and
-    the posterior comes out biased, usually too wide. Friends kept per leaf and
-    refreshed only in :meth:`setup_friends` are exact between refreshes, but each
-    refresh adapts the friends to the current state, so the sampler is adaptive.
-    The bias is small when the friends of a leaf cover most of the posterior samples
-    of the same source (for example ``nfriends`` equal to the number of walkers, with
-    one copy of the source per walker), and grows as the friends become more local.
-    Setting ``freeze_after`` removes it after burn-in.
+    This class is abstract. To use a group move, take :class:`~eryn.moves.NearestGroupStretchMove`.
+    The page :ref:`group-moves` says when and how.
 
-    Unlike :class:`~eryn.moves.RedBlueMove`, :meth:`propose` moves ALL walkers at once
-    (no sub-ensemble split).
+    **For a class of your own**, implement :meth:`setup_friends` (make the group),
+    :meth:`find_friends` (return a friend for each leaf) and ``get_proposal``. The hook
+    :meth:`fix_friends` is for leaves that were born since the last copy. This is what decides whether
+    the posterior is right:
+
+    * The friend must not depend on the present position of the leaf, unless the acceptance has a
+      factor for it. Lists of the nearest members that are made again at every step (in
+      :meth:`setup`) break this rule, and the posterior comes out biased, usually too wide.
+    * A list of friends for each leaf, made only in :meth:`setup_friends`, is exact for a fixed number
+      of leaves as long as the group stands still.
+    * **With births and deaths such lists leave a bias, which** ``freeze_after`` **does not remove.** A new
+      leaf gets its list by where it was born, but its death does not depend on the list. The
+      posterior comes out too wide, with a biased number of leaves. The bias is small when a list
+      covers the whole posterior of the source. :class:`~eryn.moves.NearestGroupStretchMove` keeps no
+      lists and does not have it.
+    * A new copy of the group adapts the move to the present state. The bias from this is small when
+      the friends of a leaf cover most of the posterior of its source (for example ``nfriends`` equal
+      to the number of walkers, with one copy of the source in each walker), and grows when they are
+      more local. ``freeze_after`` removes it.
 
     Args:
-        nfriends (int, optional): Number of friends a proposal draws from in the stationary
-            group. If ``None``, it is set to the number of walkers at the first call to
+        nfriends (int, optional): Number of members of the group from which a leaf draws its friend,
+            for use in the subclass. ``None``: the number of walkers, set at the first call of
             :meth:`propose`. Default ``None``.
-        n_iter_update (int, optional): Calls between stationary-group rebuilds. Default
-            ``100``. Each rebuild adapts the friends to the current state, so the move is
-            not exact while rebuilds continue. Frequent rebuilds with friend lists that cover
-            a small part of the posterior can bias the posterior (usually too wide). A longer
-            period reduces this bias but does not remove it; see ``freeze_after``.
-        freeze_after (int, optional): If given, the friends are no longer rebuilt after this
-            call (counted over all calls to :meth:`propose`, including burn-in), and the move
-            is exact from then on for a fixed number of leaves. Choose it at or before the end
-            of burn-in, so that the friends have adapted to the posterior before they are fixed.
-            With reversible jump, :meth:`fix_friends` still assigns friends to new leaves.
-            If ``None``, the friends are rebuilt for the whole run. Default ``None``.
+        n_iter_update (int, optional): Number of calls of :meth:`propose` between two copies of the
+            group. Default ``100``.
+        freeze_after (int, optional): Number of calls after which the group is not copied any more.
+            Take the length of the burn-in, or less, but let the sampler find the sources first. The
+            calls are those of this move, burn-in included. They are counted from zero in every new
+            move object, also when a stored run is continued: use ``0`` there, which copies the group
+            once, at the first call. Default ``None``: the group is copied for the whole run.
         live_dangerously (bool, optional): If ``True``, allow ``n_iter_update <= 1``.
             Default ``False``.
         **kwargs: Forwarded to :class:`~eryn.moves.Move`.
@@ -107,7 +109,7 @@ class GroupMove(Move, ABC):
 
     @property
     def update_friends_now(self):
-        """``True`` if the friends are updated at the current iteration."""
+        """``True`` if the group is copied at the current call."""
         if self.iter == 0:
             return True
         if self.freeze_after is not None and self.iter > self.freeze_after:
@@ -115,7 +117,7 @@ class GroupMove(Move, ABC):
         return self.iter % self.n_iter_update == 0
 
     def find_friends(self, name, s, s_inds=None, branch_supps=None):
-        """Return the complement point for every proposed walker (implemented by subclasses).
+        """Return a friend for every leaf that moves (implemented by subclasses).
 
         **Independent-samplers contract:** when the sampler runs with
         ``nsamplers > 1``, the arrays received here are FOLDED — axis 0 has size
@@ -139,7 +141,7 @@ class GroupMove(Move, ABC):
                 the friend lookup. Default ``None``.
 
         Returns:
-            xp.ndarray: Complement points, same shape as ``s``.
+            xp.ndarray: The friends, same shape as ``s``.
 
         Raises:
             NotImplementedError: Always, in this base class.
@@ -147,10 +149,10 @@ class GroupMove(Move, ABC):
         raise NotImplementedError
 
     def choose_c_vals(self, name, s, s_inds=None, branch_supps=None):
-        """Return the complement points; delegates to :meth:`find_friends`.
+        """Return the friends; calls :meth:`find_friends`.
 
         Overrides :meth:`~eryn.moves.StretchMove.choose_c_vals` (different signature) so
-        :meth:`~eryn.moves.GroupStretchMove.get_proposal` reads the stationary group.
+        :meth:`~eryn.moves.GroupStretchMove.get_proposal` takes the partners from the group.
         """
         return self.find_friends(name, s, s_inds=s_inds, branch_supps=branch_supps)
 
@@ -163,14 +165,14 @@ class GroupMove(Move, ABC):
         pass
 
     def setup_friends(self, branches):
-        """Build the stationary friends group (implemented by subclasses).
+        """Make the group, a copy of the leaves (implemented by subclasses).
 
         Called by :meth:`propose` on the first call and every ``n_iter_update`` calls, with
         the branches as they were at the start of the call.
 
         **Independent-samplers contract:** with ``nsamplers > 1`` the branch
-        arrays are folded (axis 0 = ``nsamplers * ntemps_per_sampler``) and any
-        stationary friends catalog built here must be kept separate per sampler
+        arrays are folded (axis 0 = ``nsamplers * ntemps_per_sampler``) and the
+        group made here must be kept separate per sampler
         (use ``branch.coords_grouped`` / ``self.sampler_id_rows``). See
         :func:`find_friends` for the full contract.
 
@@ -183,9 +185,10 @@ class GroupMove(Move, ABC):
         raise NotImplementedError
 
     def fix_friends(self, branches):
-        """Optional hook to patch friends for leaves born through RJ (no-op here).
+        """Optional hook for the friends of leaves that were born since the last copy (no-op here).
 
-        Called by :meth:`propose` on every call that does not rebuild the group.
+        Called by :meth:`propose` on every call that does not copy the group. See the class
+        docstring for the bias that this can leave.
 
         Args:
             branches (dict): ``{branch_name: Branch}`` of the sampler state.
@@ -217,9 +220,9 @@ class GroupMove(Move, ABC):
         raise NotImplementedError("The proposal must be implemented by " "subclasses")
 
     def propose(self, model, state):
-        """Propose all walkers against the stationary group, once per Gibbs split.
+        """Propose a step for all walkers with friends from the group, once per Gibbs split.
 
-        Rebuilds the friends with :meth:`setup_friends` on the first call and every
+        Copies the group with :meth:`setup_friends` on the first call and every
         ``n_iter_update`` calls (calling :meth:`fix_friends` on the others). For each Gibbs
         split: deep-copy the supplementals, propose with ``get_proposal`` (passing the
         split's ``inds`` and the copied ``branch_supps``), restore parameters outside the

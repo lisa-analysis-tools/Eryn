@@ -8,8 +8,7 @@ Eryn (`src/eryn/`, package `eryn`) is a general-purpose MCMC sampler library:
 ensemble (affine-invariant, emcee-style) sampling with optional parallel
 tempering, reversible-jump (trans-dimensional / variable-source-count)
 moves, multiple-try moves, eigen-axis and ridge-Gibbs moves, and a
-vectorized NUTS implementation. Delayed rejection is wired into the
-reversible-jump move but not functional (see §7). It is the sampling engine
+vectorized NUTS implementation. It is the sampling engine
 LISAanalysistools' global-fit layer runs on. Unlike the other LISA Analysis
 Tools repos it ships **no compiled code of its own**: it is pure
 Python/NumPy, with an optional CuPy path in several classes and a GPU
@@ -32,8 +31,8 @@ the interesting architecture is the sampler/move/backend/state object model.
 | `src/eryn/utils/` | `PeriodicContainer` (periodic wrap/distance), `TransformContainer` (sampling basis -> likelihood basis: fill fixed values, parameter transforms, optional inverses), `PlotContainer` + `plot.py` (corner/trace/tempering/RJ/advanced diagnostic plots), `updates.py` (`Update`, `CompositeUpdate`, `UpdateStep`, `AdjustStretchProposalScale`), `stopping.py` (`Stopping`, `SearchConvergeStopping`; an `AutoCorrelationStop` sketch is commented out inside a string), `utility.py` (`groups_from_inds`, `get_acf`, `get_integrated_act`, evidence estimators, `psrf`). Importing `eryn.utils` imports `plot.py` (matplotlib, corner, pandas, seaborn). |
 | `src/eryn/pbar.py` | `tqdm` progress-bar wrapper (`get_progress_bar`), no-op fallback. |
 | `tests/` | `test_eryn.py`, `test_nsamplers.py`, `test_paraensemble.py`, `test_nuts.py`, `test_eigenaxis.py`, `test_fancy_swap_pairing.py`, `test_priors.py`. CI runs `python -m unittest discover` (`.github/workflows/run-tests.yml`). `test_paraensemble.py` has regression tests for fixed `ParaBackend` bugs (§7). |
-| `examples/` | `Eryn_tutorial.ipynb` (copied into `docs/source/` by `docs/source/conf.py` at docs build), `eryn_group_moves.ipynb` (same file as `docs/source/tutorial/Group_moves.ipynb`), `more_tutorials.ipynb`, plotting scripts, `developing_delayed_rejection*.py` (dev scripts for the non-functional delayed rejection). **`two_models_swap_test.py` is stale**: it imports `BasicSymmetricModelSwapRJMove`, which is commented out of `moves/__init__.py` and whose source file does not exist. |
-| `docs/source/` | Sphinx sources: `index.rst`, `readme.md` (includes the repo `README.md`), API pages `user/{ensemble,state,backend,moves,prior,temper,utils}.rst`, `general/todos.rst` (code TODOs and known issues). `docs/doctrees/` and `docs/_build/` are build output. |
+| `examples/` | `Eryn_tutorial.ipynb` and `Group_stretch_tutorial.ipynb` (both copied into `docs/source/` by `docs/source/conf.py` at docs build, and stored with their output), `more_tutorials.ipynb`, plotting scripts. |
+| `docs/source/` | Sphinx sources: `index.rst`, `readme.md` (includes the repo `README.md`), API pages `user/{ensemble,state,backend,moves,prior,temper,utils}.rst`, `general/todos.rst` (code TODOs and known issues). `docs/doctrees/` and `docs/build/` are build output and are not in git. |
 
 ## 3. Core abstractions
 
@@ -91,11 +90,15 @@ construction.
 - `RedBlueMove` (`red_blue.py`): abstract Goodman & Weare red/blue split
   ensemble move (from `emcee`); `StretchMove` (`stretch.py`) implements
   `get_proposal` with the affine stretch. `GroupMove`/`GroupStretchMove`
-  (`group.py`/`groupstretch.py`) are the RJ-safe cousins: the complement
-  ("friends") is a **stationary** set rebuilt every `n_iter_update`
-  calls rather than the live ensemble; under RJ the live complement
-  ignores which leaves each walker has active, and the sampler warns that
-  a plain `StretchMove` there is "most likely very inefficient".
+  (`group.py`/`groupstretch.py`) are the RJ-safe cousins: the partner of a
+  leaf (its "friend") is a member of the "group", a copy of the leaves that
+  **stands still** and is made again every `n_iter_update` calls, rather than
+  a walker of the live ensemble; under RJ the live complement
+  ignores which leaves each walker has active, and the sampler warns about
+  a plain `StretchMove` there. `NearestGroupStretchMove` (`groupstretch.py`)
+  is ready to use: it draws a friend near the present position of the leaf at
+  every step and puts the ratio of the draw probabilities into the acceptance,
+  so it needs no friend list per leaf and stays exact under births and deaths.
 - `MHMove` (`mh.py`) -> `GaussianMove` (`gaussian.py`), `DistributionGenerate`
   (`distgen.py`, in-model draw from a prior-like distribution),
   `EigenAxisMove` (`eigenaxis.py`, jumps along caller-supplied
@@ -115,12 +118,7 @@ construction.
   variant `MultipleTryMoveRJ`; `MTDistGenMove`/`MTDistGenMoveRJ`
   (`mtdistgen.py`/`mtdistgenrj.py`) are the concrete in-model / RJ
   multiple-try distribution-generate moves. Module helpers `logsumexp` and
-  `get_mt_computations` (defined twice; the second definition is the live
-  one).
-- `DelayedRejection` (`delayedrejection.py`): fallback-proposal wrapper
-  for a rejected RJ birth, built by `ReversibleJumpMove.__init__(dr=...)`;
-  the `propose()`-time DR branch in `rj.py` raises `NotImplementedError`,
-  so it never runs. Not exported from `eryn.moves`.
+  `get_mt_computations`.
 - `CombineMove` (`combine.py`): runs a list of moves in sequence within
   one proposal slot; each sub-move does its own accept/reject and swaps.
 - `TemperatureControl` (`tempering.py`): not a `Move` subclass; a tempered
@@ -265,8 +263,8 @@ add or remove (`fix_change=None` picks randomly between +1/-1, forced at
 `edge_factors` (`log(1/2)` terms) at the min/max boundaries where the
 +1/-1 choice is not symmetric. Plain `StretchMove` alongside RJ is
 discouraged (constructor warning) since its live-ensemble complement
-ignores the per-walker active-dimension mask; `GroupStretchMove` with a
-stationary friends group is the recommended in-model move when RJ is on.
+ignores the per-walker active-dimension mask; `NearestGroupStretchMove`,
+with a stationary friends group, is the recommended in-model move when RJ is on.
 
 **Gibbs sampling.** Any `Move` can be constructed with
 `gibbs_sampling_setup` (str / tuple / dict / list) to restrict which
@@ -398,49 +396,33 @@ does).
   (malformed 5-D coords, dict `groups_running`, squeezed `betas`); they are
   fixed and regression-tested (`tests/test_paraensemble.py::
   ParaBackendSampleRetrievalTest`).
-- **`ParaBackend.get_gelman_rubin_convergence_diagnostic` is broken**: it
-  reads `self.branch_names`, `self.ndims` and `self.get_inds`, which
-  `ParaBackend` does not have, so it raises `AttributeError`.
-- **Delayed rejection is wired but not implemented**:
-  `ReversibleJumpMove.__init__` builds a `DelayedRejection` wrapper when
-  `dr=` is set (`EnsembleSampler(dr_moves=...)` passes it to the default RJ
-  move), but `rj.py`'s `propose()` raises `NotImplementedError` on that
-  branch; do not pass `dr_moves`.
+- **`dr_moves`, `dr` and `dr_max_iter` do nothing**: they were for delayed
+  rejection, which was never finished. The arguments keep their places; a value
+  for the first two raises `NotImplementedError`.
 - **`CombineMove.accepted` getter raises `AttributeError`** (it reads a
   `_accepted` attribute nothing sets). LAT `globalfit/recipe.py` relies on
   this: it tests `hasattr(combined, "accepted")` before setting the
   counters, so changing the getter to raise anything else breaks every
   LAT stage build. The `accepted` setter and the acceptance-fraction
   properties do not unwrap `(move, weight)` tuples; pass bare moves.
-- **Resuming an untempered run fails**: with the default
-  `tempering_kwargs={}` the sampler has `temperature_control = None` and the
-  state carries no `betas`, so the backends never write them; `get_a_sample`
-  still returns a `State` with the stored (zero or uninitialized) betas, and
-  `sample()` then assigns them to the `None` temperature control
-  (`AttributeError`). This applies to `run_mcmc(None, ...)` on a resumed
-  backend and to passing `get_last_sample()` explicitly. Any non-empty
-  `tempering_kwargs`, even `{"ntemps": 1}`, builds a `TemperatureControl`
-  (`betas = [1.0]`) that `sample()` copies onto the state, so a run STARTED
-  that way writes `betas` and resumes. Resuming an existing untempered file
-  with such a sampler does not raise but loads the never-written betas rows
-  (HDF5 zeros, or `np.empty` memory) into the ladder. LAT's global fit is
-  NOT affected: `run.py`
-  builds `GlobalFitEngine` with `tempering_kwargs={"ntemps": self.ntemps}`
-  (a one-rung control in the stock fits) and resumes from
-  `GFHDFBackend.get_last_sample()`, whose `get_a_sample` wraps Eryn's.
+- **A run without temperatures stores no ladder**: with the default
+  `tempering_kwargs={}` the sampler has `temperature_control = None`, the
+  state carries no `betas`, and the rows in the backend stay zero.
+  `get_a_sample` gives `betas=None` for a row of zeros, so such a run can be
+  continued, also with `tempering_kwargs={"ntemps": 1}`
+  (`tests/test_going_on.py`).
 - **`EnsembleSampler` getters copy `Backend` docstrings at import**
-  (`get_chain.__doc__ = Backend.get_chain.__doc__`, ...); `get_log_like`
-  is assigned the `get_log_prior` docstring by mistake.
-- **`sample(skip_initial_state_check=False)` raises `AttributeError`** (it
-  reads `state.coords`, which `State` does not define). The default `True`
-  skips the check.
+  (`get_chain.__doc__ = Backend.get_chain.__doc__`, ...).
+- **`sample(skip_initial_state_check=False)`** refuses walkers that are not linearly
+  independent, over the parameters of all branches together. The default `True` skips the
+  check.
 - **Blobs are limited to one column**: `compute_log_like` reshapes the
   blobs to `(ntemps, nwalkers)`.
 - **RJ + `StretchMove` is a documented foot-gun, not a hard error**: the
   constructor only `warnings.warn`s if a plain `StretchMove` is mixed
   with RJ; it runs but is "most likely very inefficient" since the
   live-ensemble complement ignores the per-walker active-dimension mask.
-  Use `GroupStretchMove` instead.
+  Use `NearestGroupStretchMove` instead.
 - **`store_missing_leaves` (default `np.nan`) only overwrites dead-leaf
   coords on write**, not in the live `State`: `Branch.coords` for
   inactive leaves keeps its last real value in memory (warm-restart-able)
@@ -467,8 +449,8 @@ does).
   `Backend.get_evidence_estimate(method="stepping-stone")` and
   `plot_logl_betas`; the LAT stock fits do not reach it (engine `ntemps`
   = 1, plots `["base"]`).
-- **`AdjustStretchProposalScale` raises `AttributeError` on every call**
-  with an `EnsembleSampler` (it reads `sampler._moves`).
+- **`AdjustStretchProposalScale` uses the stored steps only**: calls during burn-in, when
+  nothing is stored, change nothing.
 - **Tempering `fancy_swap` recomputes the likelihood on every swap**
   (`TemperatureControl.perform_fancy_swap_acceptance_fraction` calls
   `compute_log_like`); far more expensive than the default cached-value

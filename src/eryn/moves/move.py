@@ -210,7 +210,6 @@ class Move(object):
                     elif (
                         not isinstance(item[1], np.ndarray) and item[1] is not None
                     ) or (isinstance(item[1], np.ndarray) and item[1].ndim != 2):
-                        breakpoint()
                         raise ValueError(message_non_rj)
 
                     gibbs_sampling_setup_tmp.append(item)
@@ -481,7 +480,7 @@ class Move(object):
                 place.
             inds (dict): ``inds`` arrays ``(ntemps, nwalkers, nleaves_max)`` for all branches.
         """
-        total_leaves = np.zeros_like(logp, dtype=int)
+        total_leaves = sum(inds_val.sum(axis=-1) for inds_val in inds.values())
         total_leaves_here = np.zeros_like(logp, dtype=int)
         for bnr, ir in zip(branch_names_run, inds_run):
             if ir is not None:
@@ -496,12 +495,7 @@ class Move(object):
             else:
                 tmp = inds[bnr]
 
-            total_leaves += tmp.sum(axis=-1)
             total_leaves_here += tmp.sum(axis=-1)
-
-        for name, inds_val in inds.items():
-            if name not in branch_names_run:
-                total_leaves += inds_val.sum(axis=-1)
 
         # adjust
         logp[(total_leaves != 0) & (total_leaves_here == 0)] = -np.inf  # no use in running because no change
@@ -628,7 +622,6 @@ class Move(object):
             ValueError: ``new_state`` has blobs but ``old_state`` does not.
         """
 
-        # TODO: update this to be use (tuples of inds) ??
         if subset is None:
             # subset of everything
             subset = np.tile(
@@ -740,9 +733,9 @@ class Move(object):
                         except TypeError:
                             # for gpus
                             tmp[key] = new_branch_supplemental[key] * (
-                                xp.asarray(accepted_temp_here)
+                                cp.asarray(accepted_temp_here)
                             ) + old_branch_supplemental[key] * (
-                                xp.asarray(~accepted_temp_here)
+                                cp.asarray(~accepted_temp_here)
                             )
 
                     temp_change_branch_supplemental[name] = BranchSupplemental(
@@ -787,8 +780,8 @@ class Move(object):
                     ) + old_suppliment[name] * (~accepted_temp_here)
                 except TypeError:
                     temp_change_suppliment[name] = new_suppliment[name] * (
-                        xp.asarray(accepted_temp_here)
-                    ) + old_suppliment[name] * (xp.asarray(~accepted_temp_here))
+                        cp.asarray(accepted_temp_here)
+                    ) + old_suppliment[name] * (cp.asarray(~accepted_temp_here))
             old_state.supplemental.put_along_axis(
                 subset, temp_change_suppliment, axis=1
             )
@@ -820,6 +813,11 @@ class Move(object):
         ]
 
         # take care of blobs
+        if new_state.blobs is None and old_state.blobs is not None and np.any(accepted):
+            raise ValueError(
+                f"{type(self).__name__} does not compute blobs, so those of the likelihood would stay as they "
+                "were. Return the log-likelihood alone, or use another move."
+            )
         if new_state.blobs is not None:
             if old_state.blobs is None:
                 raise ValueError(
@@ -830,9 +828,7 @@ class Move(object):
 
             old_blobs = np.take_along_axis(old_state.blobs, subset[:, :, None], axis=1)
             new_blobs = new_state.blobs
-            temp_change_blobs = new_blobs * (accepted_temp[:, :, None]) + old_blobs * (
-                ~accepted_temp[:, :, None]
-            )
+            temp_change_blobs = np.where(accepted_temp[:, :, None], new_blobs, old_blobs)
 
             np.put_along_axis(
                 old_state.blobs, subset[:, :, None], temp_change_blobs, axis=1

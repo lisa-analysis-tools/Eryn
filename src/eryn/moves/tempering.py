@@ -354,7 +354,6 @@ class TemperatureControl(object):
         self.skip_swap_supp_names = skip_swap_supp_names
         self.skip_swap_branches = skip_swap_branches
 
-
         # number of times adapted
         self.time = 0
 
@@ -450,149 +449,6 @@ class TemperatureControl(object):
         loglT[np.isnan(loglT)] = -np.inf
 
         return loglT
-
-    # TODO check: keep/remove/document -- superseded by _apply_swaps_vectorized; no callers
-    def do_swaps_indexing(
-        self,
-        i,
-        iperm_sel,
-        i1perm_sel,
-        dbeta,
-        x,
-        logP,
-        logl,
-        logp,
-        inds=None,
-        blobs=None,
-        supps=None,
-        branch_supps=None,
-    ):
-        """Swap the accepted walkers between rungs ``i`` and ``i - 1`` (legacy loop version)."""
-
-        # for x and inds, just do full copy
-        x_temp = {name: np.copy(x[name]) for name in x}
-        if inds is not None:
-            inds_temp = {name: np.copy(inds[name]) for name in inds}
-        if branch_supps is not None:
-            branch_supps_temp = {
-                name: deepcopy(branch_supps[name]) for name in branch_supps
-            }
-
-        logl_temp = np.copy(logl[i, iperm_sel])
-        logp_temp = np.copy(logp[i, iperm_sel])
-        logP_temp = np.copy(logP[i, iperm_sel])
-        if blobs is not None:
-            blobs_temp = np.copy(blobs[i, iperm_sel])
-        if supps is not None:
-            supps_temp = deepcopy(supps[i, iperm_sel])
-
-        # swap from i1 to i
-        for name in x:
-            if name in self.skip_swap_branches:
-                continue
-            # coords first
-            x[name][i, iperm_sel, :, :] = x[name][i - 1, i1perm_sel, :, :]
-
-            # then inds
-            if inds is not None:
-                inds[name][i, iperm_sel, :] = inds[name][i - 1, i1perm_sel, :]
-
-            # do something special for branch_supps in case in contains a large amount of data
-            # that is heavy to copy
-            if branch_supps[name] is not None:
-                tmp = branch_supps[name][i - 1, i1perm_sel, :]
-
-                for key in (self.skip_swap_supp_names):
-                    if key in tmp:
-                        tmp.pop(key)
-
-                branch_supps[name][i, iperm_sel, :] = tmp
-                """# where the inds are alive in the current permutation
-                # need inds_temp because that is the original
-                inds_i = np.where(inds_temp[name][i][iperm_sel])
-
-                # gives the associated walker for each spot in the permuted array
-                walker_inds_i = iperm_sel[inds_i[0]]
-
-                # represents which permuted leaves are alive
-                leaf_inds_i = inds_i[1]
-
-                # all of these are at the same temperature
-                temp_inds_i = np.full_like(leaf_inds_i, i)
-
-                # repeat all for the i1 permutated temperature
-                # need inds_temp because that is the original
-                inds_i1 = np.where(inds_temp[name][i - 1][i1perm_sel])
-                walker_inds_i1 = i1perm_sel[inds_i1[0]]
-                leaf_inds_i1 = inds_i1[1]
-                temp_inds_i1 = np.full_like(leaf_inds_i1, i - 1)
-
-                # go through the values within each branch supplemental holder
-                # do direct movement of things that need to change
-                # rather than copying the whole thing
-                for name2 in branch_supps[name].holder:
-                    # store temperarily
-                    bring_back_branch_supps = (
-                        branch_supps[name]
-                        .holder[name2][(temp_inds_i, walker_inds_i, leaf_inds_i)]
-                        .copy()
-                    )
-
-                    # make switch from i1 to i
-                    branch_supps[name].holder[name2][
-                        (temp_inds_i, walker_inds_i, leaf_inds_i)
-                    ] = branch_supps[name].holder[name2][
-                        (temp_inds_i1, walker_inds_i1, leaf_inds_i1)
-                    ]
-
-                    # make switch from i to i1
-                    branch_supps[name].holder[name2][
-                        (temp_inds_i1, walker_inds_i1, leaf_inds_i1)
-                    ] = bring_back_branch_supps"""
-
-        # switch everythin else from i1 to i
-        logl[i, iperm_sel] = logl[i - 1, i1perm_sel]
-        logp[i, iperm_sel] = logp[i - 1, i1perm_sel]
-        logP[i, iperm_sel] = logP[i - 1, i1perm_sel] - dbeta * logl[i - 1, i1perm_sel]
-        if blobs is not None:
-            blobs[i, iperm_sel] = blobs[i - 1, i1perm_sel]
-        if supps is not None:
-            tmp_supps = supps[i - 1, i1perm_sel]
-            for key in (self.skip_swap_supp_names):
-                if key in tmp_supps:
-                    tmp_supps.pop(key)
-            supps[i, iperm_sel] = tmp_supps
-
-        # switch x from i to i1
-        for name in x:
-            if name in self.skip_swap_branches:
-                continue
-            x[name][i - 1, i1perm_sel, :, :] = x_temp[name][i, iperm_sel, :, :]
-            if inds is not None:
-                inds[name][i - 1, i1perm_sel, :] = inds_temp[name][i, iperm_sel, :]
-            if branch_supps[name] is not None:
-                tmp = branch_supps_temp[name][i, iperm_sel, :]
-
-                for key in (self.skip_swap_supp_names):
-                    if key in tmp:
-                        tmp.pop(key)
-                branch_supps[name][i - 1, i1perm_sel, :] = tmp
-
-        # switch the rest from i to i1
-        logl[i - 1, i1perm_sel] = logl_temp
-        logp[i - 1, i1perm_sel] = logp_temp
-        logP[i - 1, i1perm_sel] = logP_temp + dbeta * logl_temp
-
-        if blobs is not None:
-            blobs[i - 1, i1perm_sel] = blobs_temp
-        if supps is not None:
-            tmp_supps = supps_temp
-            for key in (self.skip_swap_supp_names):
-                if key in tmp_supps:
-                    tmp_supps.pop(key)
-            supps[i - 1, i1perm_sel] = tmp_supps
-
-        return (x, logP, logl, logp, inds, blobs, supps, branch_supps)
 
     def _apply_swaps_vectorized(
         self,
@@ -1106,7 +962,6 @@ class TemperatureControl(object):
             self.adapt_temps(samplers_running=samplers_running)
 
         # create a new state out of the swapped information
-        # TODO: make this more memory efficient?
         new_state = State(
             x,
             log_like=logl,

@@ -3,7 +3,7 @@
 
 import numpy as np
 
-from ..prior import ProbDistContainer
+from ..priors import ProbDistContainer
 from .rj import ReversibleJumpMove
 
 __all__ = ["DistributionGenerateRJ"]
@@ -38,7 +38,7 @@ class DistributionGenerateRJ(ReversibleJumpMove):
         for key in generate_dist:
             if not isinstance(generate_dist[key], ProbDistContainer):
                 raise ValueError(
-                    "Distributions need to be eryn.prior.ProbDistContiner object."
+                    "Distributions need to be eryn.priors.ProbDistContainer objects."
                 )
         self.generate_dist = generate_dist
         super().__init__(*args, **kwargs)
@@ -88,9 +88,8 @@ class DistributionGenerateRJ(ReversibleJumpMove):
         num_decreases = np.sum(change == -1)
         inds_for_change["-1"] = np.zeros((num_decreases, 3), dtype=int)
 
-        # TODO: not loop ? Is it necessary?
-        # TODO: might be able to subtract new inds from old inds type of thing
         # fill the inds_for_change
+        # A loop over all walkers is slow; see docs/source/general/todos.rst
         increase_i = 0
         decrease_i = 0
         for t in range(ntemps):
