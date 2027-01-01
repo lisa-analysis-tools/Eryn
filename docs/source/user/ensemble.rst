@@ -53,16 +53,16 @@ goes on from the last stored step:
     def log_like(x):
         return -0.5 * np.sum(x**2)
 
-    ndim, nwalkers, ntemps = 3, 32, 4
+    ndim, nwalkers, ntemps = 3, 16, 3
     priors = ProbDistContainer({i: UniformDistribution(-10, 10) for i in range(ndim)})
     new = not os.path.exists("run.h5")
     sampler = EnsembleSampler(
         nwalkers, ndim, log_like, priors, tempering_kwargs=dict(ntemps=ntemps), backend="run.h5"
     )
     if new:
-        sampler.run_mcmc(priors.rvs(size=(ntemps, nwalkers)), 2000, burn=500)
+        sampler.run_mcmc(priors.rvs(size=(ntemps, nwalkers)), 1000, burn=200)
     else:
-        sampler.run_mcmc(None, 2000)  # None: from the last stored step
+        sampler.run_mcmc(None, 1000)  # None: from the last stored step
     print(sampler.iteration, "steps are stored")
 
 The number of walkers, temperatures, leaves and parameters has to be the same as before, and so have the

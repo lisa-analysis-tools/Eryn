@@ -28,9 +28,9 @@ class PagesTest(unittest.TestCase):
         program, autocorrelation = blocks("ensemble.rst")
         names = {}
         exec(program, names)
-        self.assertEqual(names["sampler"].iteration, 2000)
+        self.assertEqual(names["sampler"].iteration, 1000)
         exec(program, names)
-        self.assertEqual(names["sampler"].iteration, 4000)
+        self.assertEqual(names["sampler"].iteration, 2000)
         exec(autocorrelation, names)
         # the window of the page is wide enough for its own example
         self.assertLess(names["tau"], 100 / 5)
