@@ -4,8 +4,8 @@
 :class:`GroupMove` is the reversible-jump-friendly cousin of :class:`~eryn.moves.RedBlueMove`:
 instead of the live positions of the other walkers, the complement is a frozen snapshot that
 subclasses build in :meth:`GroupMove.setup_friends` and query in
-:meth:`GroupMove.find_friends`, refreshed only every ``n_iter_update`` calls. The stock
-concrete move is :class:`~eryn.moves.GroupStretchMove`.
+:meth:`GroupMove.find_friends`, refreshed only every ``n_iter_update`` calls. The move that is
+ready to use is :class:`~eryn.moves.NearestGroupStretchMove`.
 """
 import warnings
 from abc import ABC
@@ -44,7 +44,14 @@ class GroupMove(Move, ABC):
     The bias is small when the friends of a leaf cover most of the posterior samples
     of the same source (for example ``nfriends`` equal to the number of walkers, with
     one copy of the source per walker), and grows as the friends become more local.
-    Setting ``freeze_after`` removes it after burn-in.
+    Setting ``freeze_after`` removes it after burn-in, for a fixed number of leaves.
+
+    With births and deaths there is one more bias, which ``freeze_after`` does not remove. If a
+    new leaf gets the friends that are nearest to it, its friends depend on where it was born,
+    but its death does not depend on its friends. The posterior comes out too wide, with a biased
+    number of leaves. This too is small when the friends cover the whole posterior of the source.
+    :class:`~eryn.moves.NearestGroupStretchMove` has no such bias: it draws a friend at every step
+    by the present position, and puts the probability of that draw into the acceptance.
 
     Unlike :class:`~eryn.moves.RedBlueMove`, :meth:`propose` moves ALL walkers at once
     (no sub-ensemble split).
@@ -62,7 +69,8 @@ class GroupMove(Move, ABC):
             call (counted over all calls to :meth:`propose`, including burn-in), and the move
             is exact from then on for a fixed number of leaves. Choose it at or before the end
             of burn-in, so that the friends have adapted to the posterior before they are fixed.
-            With reversible jump, :meth:`fix_friends` still assigns friends to new leaves.
+            With reversible jump, :meth:`fix_friends` still assigns friends to new leaves, which
+            can leave a bias (see above).
             If ``None``, the friends are rebuilt for the whole run. Default ``None``.
         live_dangerously (bool, optional): If ``True``, allow ``n_iter_update <= 1``.
             Default ``False``.

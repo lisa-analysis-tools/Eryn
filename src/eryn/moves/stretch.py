@@ -19,7 +19,7 @@ from .red_blue import RedBlueMove
 
 __all__ = ["StretchMove"]
 
-# TODO: to be discussed: raise an error instead, and leave these branches to GroupStretchMove?
+# TODO: to be discussed: raise an error instead, and leave these branches to NearestGroupStretchMove?
 # See "Code TODOs" in docs/source/general/todos.rst.
 UNUSED_LEAVES = """
 
@@ -30,8 +30,12 @@ The move pairs leaf 1 of a walker with leaf 1 of another walker, leaf 2
 with leaf 2, and so on. These can be different sources, or a leaf that
 is not in use. Most proposals are then poor, and the chain mixes slowly.
 
-Use eryn.moves.GroupStretchMove, and choose for every leaf friends that
-belong to the same source. Check the results of this run with care.
+Use eryn.moves.NearestGroupStretchMove. It needs the parameters that
+tell your sources apart, and a scale for each, here for parameter 0:
+
+    moves=NearestGroupStretchMove({"name of the branch": {0: 0.1}})
+
+Check the results of this run with care.
 
 Eryn 1.2.7 and earlier gave WRONG posteriors in this case (too wide, and
 a biased number of leaves), with GroupStretchMove as well.
@@ -59,8 +63,8 @@ class StretchMove(RedBlueMove):
     Differences and the result are wrapped when ``periodic`` is set.
 
     With reversible jump, or whenever a walker has unused leaves, use
-    :class:`eryn.moves.GroupStretchMove`: this move pairs leaves by their position in the array,
-    which may be different sources. It warns about that once.
+    :class:`eryn.moves.NearestGroupStretchMove`: this move pairs leaves by their position in the
+    array, which may be different sources. It warns about that once.
 
     On a periodic parameter ``x - c`` is known only modulo the period ``P``. The move stretches a
     mathematical lift ``r = delta + k P`` of it (``delta`` the shortest difference, ``|k| <= lift_kmax``) 

@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Stretch move with a stationary complement (:class:`GroupStretchMove`)."""
+"""Stretch moves with a stationary complement.
+
+:class:`GroupStretchMove` is the base for a choice of friends of your own.
+:class:`NearestGroupStretchMove` is ready to use.
+"""
 try:
     import cupy as xp
 except (ModuleNotFoundError, ImportError):
@@ -10,7 +14,7 @@ import numpy as np
 from .group import GroupMove
 from .stretch import StretchMove
 
-__all__ = ["GroupStretchMove"]
+__all__ = ["GroupStretchMove", "NearestGroupStretchMove"]
 
 
 class GroupStretchMove(GroupMove, StretchMove):
@@ -24,7 +28,7 @@ class GroupStretchMove(GroupMove, StretchMove):
 
     The class is still abstract: a subclass implements
     :meth:`~eryn.moves.GroupMove.setup_friends` and
-    :meth:`~eryn.moves.GroupMove.find_friends`.
+    :meth:`~eryn.moves.GroupMove.find_friends`. :class:`NearestGroupStretchMove` is ready to use.
 
     The stretch factor :math:`z^{N-1}` is the full acceptance factor only if the friend
     of each leaf is chosen independently of the current position of that leaf. See
@@ -191,3 +195,245 @@ class GroupStretchMove(GroupMove, StretchMove):
             lift_log_ratio = lift_log_ratio.get()
 
         return newpos, factors + lift_log_ratio
+
+
+class NearestGroupStretchMove(GroupStretchMove):
+    r"""Group stretch, ready to use: the friends of a leaf are the leaves of the group near it.
+
+    Made for reversible jump, where the leaves of a branch are sources in any order. Give for each
+    branch the parameters that tell its sources apart, with a scale for each. The move keeps a copy
+    of all leaves in use (the group). At every step each leaf ``x`` draws one friend ``c`` from the
+    group, at its own temperature and from the other walkers, with the probability
+
+    .. math::
+
+        w(c | x) \propto \exp\left(-\frac{1}{2} \sum_i \left(\frac{x_i - c_i}{s_i}\right)^2\right),
+
+    and is stretched along the line through ``c`` to ``y``. The friend depends on where the leaf is.
+    From ``y`` the same friend would be drawn with another probability, so the acceptance is
+    multiplied by ``w(c | y) / w(c | x)`` for every leaf that moves. The posterior is then right
+    as long as the group stands still, for any scales, and also with births, deaths and temperature
+    swaps: a leaf carries no list of friends that would have to come from somewhere at its birth.
+
+    Copying the group again (every ``n_iter_update`` calls) lets it follow the sampler. That makes
+    the sampler adaptive, which can leave a bias. In a test with 8 walkers and a copy every 10 calls
+    it was too small to be seen, below 1 % of the posterior width. ``freeze_after`` removes it. The
+    calls are counted from zero in every new process, also when a run is continued.
+
+    **The scales** decide how fast the move is, not whether it is right. A good value is three times
+    the width of the posterior of one source, if that is well below the distance between two sources.
+    In between, the speed hardly changes. Much smaller than the posterior: small steps. As large as
+    the distance: friends from other sources, and most proposals are refused.
+
+    **Not a good choice** when the posteriors of the sources overlap in every parameter; for a source
+    that is in only a few of the walkers, because its friends then span only a few directions (add
+    another move, for example :class:`~eryn.moves.GaussianMove`); and with very many leaves, because
+    every leaf is compared with the whole group: the time grows as the square of the number of
+    leaves in use at one temperature. A walker with a leaf that has no possible friend, because no
+    other walker had a leaf when the group was copied, waits for the next copy.
+
+    Args:
+        scales (dict): ``{branch_name: {parameter index: scale}}``. The friends of a branch that is not
+            named are drawn from its whole group with equal probability, which is right for a branch
+            with one leaf.
+        **kwargs: For :class:`GroupStretchMove`: ``n_iter_update``, ``freeze_after``, ``a``,
+            ``gibbs_sampling_setup``, ... There is no ``nfriends``, the scales take its place.
+
+    Raises:
+        ValueError: A scale is not positive, ``nfriends`` is given, or a branch in ``scales`` does
+            not exist.
+
+    Example:
+        .. code-block:: python
+
+            from eryn.ensemble import EnsembleSampler
+            from eryn.moves import NearestGroupStretchMove
+
+            # sources that differ in parameter 1 (their time), each known to about 0.02
+            move = NearestGroupStretchMove({"pulse": {1: 0.06}}, freeze_after=burn)
+            sampler = EnsembleSampler(
+                nwalkers, {"pulse": 3}, log_like, priors, branch_names=["pulse"],
+                nleaves_max={"pulse": 8}, nleaves_min={"pulse": 0}, moves=move, rj_moves=True,
+            )
+            sampler.run_mcmc(state, nsteps, burn=burn)
+    """
+
+    # most pairs of a leaf and a possible friend that are compared at once (memory)
+    max_pairs = 2_000_000
+
+    def __init__(self, scales, **kwargs):
+        if "nfriends" in kwargs:
+            raise ValueError("The friends are chosen with the scales, not with nfriends.")
+        self.scales = {name: dict(values) for name, values in scales.items()}
+        if not all(s > 0 for values in self.scales.values() for s in values.values()):
+            raise ValueError("Every scale must be positive.")
+        GroupStretchMove.__init__(self, **kwargs)
+
+    def setup_friends(self, branches):
+        """Copy the leaves in use, for each temperature. ``owner`` is their walker, or -1.
+
+        Args:
+            branches (dict): ``{branch_name: Branch}`` of the sampler state.
+        """
+        xp = self.xp
+        unknown = set(self.scales) - set(branches)
+        if unknown:
+            raise ValueError(f"scales has branches that do not exist: {sorted(unknown)}")
+
+        self.friends, self.alone, self._widths = {}, {}, {}
+        for name, branch in branches.items():
+            ntemps, nwalkers, nleaves_max, ndim = branch.shape
+            inds = xp.asarray(branch.inds)
+            owner = xp.where(inds, xp.arange(nwalkers)[None, :, None], -1).reshape(ntemps, -1)
+            # leaves in use first, to drop the rest
+            order = xp.argsort(-owner, axis=1)[:, : max(int((owner >= 0).sum(axis=1).max()), 1)]
+            coords = xp.asarray(branch.coords).reshape(ntemps, -1, ndim)
+            self.friends[name] = (
+                xp.take_along_axis(coords, order[:, :, None], axis=1),
+                xp.take_along_axis(owner, order, axis=1),
+            )
+            # walkers for which no other walker has a leaf
+            nleaves = inds.sum(axis=-1)
+            self.alone[name] = nleaves.sum(axis=1, keepdims=True) == nleaves
+
+    def friend_log_prob(self, name, x, temp, walker):
+        """Log probability of each leaf of the group to be drawn as the friend of a point.
+
+        Args:
+            name (str): Branch name.
+            x (xp.ndarray): Points, shape ``(n, ndim)``.
+            temp (xp.ndarray): Their temperature rows, shape ``(n,)``.
+            walker (xp.ndarray): Their walkers, shape ``(n,)``.
+
+        Returns:
+            xp.ndarray: ``log w``, shape ``(n, leaves in the group)``.
+        """
+        xp = self.xp
+        coords, owner = self.friends[name]
+        owner = owner[temp]
+        log_w = xp.where((owner >= 0) & (owner != walker[:, None]), 0.0, -xp.inf)
+        periods = {}
+        if self.periodic is not None and name in self.periodic.periods:
+            periods = dict(zip(self.periodic.inds_periodic[name], self.periodic.periods[name]))
+        for ind, scale in self.scales.get(name, {}).items():
+            diff = x[:, ind, None] - coords[:, :, ind][temp]
+            if ind in periods:
+                diff = (diff + periods[ind] / 2.0) % periods[ind] - periods[ind] / 2.0
+            log_w -= 0.5 * (diff / scale) ** 2
+        top = log_w.max(axis=1, keepdims=True)
+        return log_w - top - xp.log(xp.exp(log_w - top).sum(axis=1, keepdims=True))
+
+    def lift_widths(self, name, c):
+        """Widths for the turns of the periodic parameters, from the group alone.
+
+        :class:`StretchMove` takes the spread of all friends together. With sources at different
+        phases that is nearly the whole period, and most proposals would go round the circle. Here
+        it is the spread of the friends of one leaf, averaged over the leaves of the group.
+
+        Args:
+            name (str): Branch name.
+            c (xp.ndarray): Not used. The widths change only when the group is copied.
+
+        Returns:
+            xp.ndarray: Widths, shape ``(ntemps, number of periodic parameters)``.
+        """
+        if name not in self._widths:
+            xp = self.xp
+            coords, owner = self.friends[name]
+            inds, period = self._get_periodic_info(name)
+            used = (owner >= 0) & ~xp.take_along_axis(self.alone[name], owner, axis=1)
+            temp, _ = xp.nonzero(used)
+            turn = xp.exp(2j * np.pi * coords[:, :, inds] / period)
+            sigma = xp.zeros(used.shape + (len(inds),))
+            per_leaf = xp.zeros((len(temp), len(inds)))
+            for part in self._in_parts(name, len(temp)):
+                log_prob = self.friend_log_prob(
+                    name, coords[used][part], temp[part], owner[used][part]
+                )
+                rbar = xp.abs((xp.exp(log_prob)[:, :, None] * turn[temp[part]]).sum(axis=1))
+                per_leaf[part] = xp.sqrt(-2.0 * xp.log(xp.clip(rbar, 1e-12, 1.0)))
+            sigma[used] = per_leaf * period / (2.0 * np.pi)
+            sigma = sigma.sum(axis=1) / xp.maximum(used.sum(axis=1), 1)[:, None]
+            self._widths[name] = xp.clip(self.lift_scale * sigma, 1e-3 * period, 2.0 * period)
+        return self._widths[name]
+
+    def _in_parts(self, name, n):
+        """Slices of ``n`` points that keep the comparison with the group below ``max_pairs``."""
+        step = max(self.max_pairs // self.friends[name][1].shape[1], 1)
+        return [slice(start, start + step) for start in range(0, n, step)]
+
+    def find_friends(self, name, s, s_inds=None, branch_supps=None):
+        """Draw a friend for every leaf that moves, and keep the probabilities of the draws.
+
+        Args:
+            name (str): Branch name.
+            s (xp.ndarray): Points to move, shape ``(ntemps, nwalkers, nleaves_max, ndim)``.
+            s_inds (xp.ndarray, optional): Leaves that move, shape
+                ``(ntemps, nwalkers, nleaves_max)``. Default ``None``: all.
+            branch_supps (dict, optional): Not used.
+
+        Returns:
+            xp.ndarray: Friends, same shape as ``s``. A leaf that does not move is its own friend.
+        """
+        xp = self.xp
+        if s_inds is None:
+            s_inds = xp.ones(s.shape[:-1], dtype=bool)
+        moves = s_inds & ~self.alone[name][:, :, None]
+        temp, walker, _ = xp.nonzero(moves)
+        x = s[moves]
+        u = 1.0 - self._random.rand(len(x))  # in (0, 1]
+        pick = xp.zeros(len(x), dtype=int)
+        log_w = xp.zeros(len(x))
+        for part in self._in_parts(name, len(x)):
+            log_prob = self.friend_log_prob(name, x[part], temp[part], walker[part])
+            cdf = xp.cumsum(xp.exp(log_prob), axis=1)
+            pick[part] = (cdf < u[part, None] * cdf[:, -1:]).sum(axis=1)
+            log_w[part] = xp.take_along_axis(log_prob, pick[part, None], axis=1)[:, 0]
+
+        self._drawn[name] = (s, s_inds, moves, temp, walker, pick, log_w)
+        friends = s.copy()
+        friends[moves] = self.friends[name][0][temp, pick]
+        return friends
+
+    def get_proposal(
+        self, s_all, random, gibbs_ndim=None, s_inds_all=None, branch_supps=None, **kwargs
+    ):
+        """Group stretch with the factor for a friend that depends on the position.
+
+        See :meth:`GroupStretchMove.get_proposal` for the arguments and the return value.
+        """
+        xp = self.xp
+        self._random = xp.random if self.use_gpu else random
+        self._drawn = {}
+        q, factors = super().get_proposal(
+            s_all,
+            random,
+            gibbs_ndim=gibbs_ndim,
+            s_inds_all=s_inds_all,
+            branch_supps=branch_supps,
+            **kwargs,
+        )
+
+        log_ratio = 0.0
+        for name, (s, s_inds, moves, temp, walker, pick, log_w) in self._drawn.items():
+            # a walker with a leaf that has no friend stays where it is
+            log_ratio = log_ratio + xp.where((s_inds & ~moves).any(axis=-1), -xp.inf, 0.0)
+            if not self.scales.get(name):
+                continue
+            y = xp.asarray(q[name])
+            moved = self._inds_run.get(name)
+            if moved is not None:  # Gibbs split: the other parameters keep their values
+                y = xp.where(xp.asarray(moved), y, s)
+            y = y[moves]
+            log_w_back = xp.zeros(len(y))
+            for part in self._in_parts(name, len(y)):
+                log_prob = self.friend_log_prob(name, y[part], temp[part], walker[part])
+                log_w_back[part] = xp.take_along_axis(log_prob, pick[part, None], axis=1)[:, 0]
+            per_leaf = xp.zeros(moves.shape)
+            per_leaf[moves] = log_w_back - log_w
+            log_ratio = log_ratio + per_leaf.sum(axis=-1)
+
+        self._drawn = None
+        if self.use_gpu and not self.return_gpu:
+            log_ratio = log_ratio.get()
+        return q, factors + log_ratio

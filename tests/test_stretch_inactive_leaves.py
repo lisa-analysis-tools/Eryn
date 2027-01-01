@@ -144,7 +144,7 @@ class UnusedLeavesWarningTest(unittest.TestCase):
     def test_once_with_unused_leaves(self):
         said = self.warned(StretchMove(live_dangerously=True), 1)
         self.assertEqual(len(said), 1)
-        self.assertIn("GroupStretchMove", said[0])
+        self.assertIn("NearestGroupStretchMove", said[0])
 
     def test_silent_with_every_leaf_in_use(self):
         self.assertEqual(self.warned(StretchMove(live_dangerously=True), NSLOTS), [])

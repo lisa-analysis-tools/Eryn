@@ -93,8 +93,11 @@ construction.
   (`group.py`/`groupstretch.py`) are the RJ-safe cousins: the complement
   ("friends") is a **stationary** set rebuilt every `n_iter_update`
   calls rather than the live ensemble; under RJ the live complement
-  ignores which leaves each walker has active, and the sampler warns that
-  a plain `StretchMove` there is "most likely very inefficient".
+  ignores which leaves each walker has active, and the sampler warns about
+  a plain `StretchMove` there. `NearestGroupStretchMove` (`groupstretch.py`)
+  is ready to use: it draws a friend near the present position of the leaf at
+  every step and puts the ratio of the draw probabilities into the acceptance,
+  so it needs no friend list per leaf and stays exact under births and deaths.
 - `MHMove` (`mh.py`) -> `GaussianMove` (`gaussian.py`), `DistributionGenerate`
   (`distgen.py`, in-model draw from a prior-like distribution),
   `EigenAxisMove` (`eigenaxis.py`, jumps along caller-supplied
@@ -259,8 +262,8 @@ add or remove (`fix_change=None` picks randomly between +1/-1, forced at
 `edge_factors` (`log(1/2)` terms) at the min/max boundaries where the
 +1/-1 choice is not symmetric. Plain `StretchMove` alongside RJ is
 discouraged (constructor warning) since its live-ensemble complement
-ignores the per-walker active-dimension mask; `GroupStretchMove` with a
-stationary friends group is the recommended in-model move when RJ is on.
+ignores the per-walker active-dimension mask; `NearestGroupStretchMove`,
+with a stationary friends group, is the recommended in-model move when RJ is on.
 
 **Gibbs sampling.** Any `Move` can be constructed with
 `gibbs_sampling_setup` (str / tuple / dict / list) to restrict which
@@ -428,7 +431,7 @@ does).
   constructor only `warnings.warn`s if a plain `StretchMove` is mixed
   with RJ; it runs but is "most likely very inefficient" since the
   live-ensemble complement ignores the per-walker active-dimension mask.
-  Use `GroupStretchMove` instead.
+  Use `NearestGroupStretchMove` instead.
 - **`store_missing_leaves` (default `np.nan`) only overwrites dead-leaf
   coords on write**, not in the live `State`: `Branch.coords` for
   inactive leaves keeps its last real value in memory (warm-restart-able)
