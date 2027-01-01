@@ -582,6 +582,11 @@ class Backend(object):
         if blobs is not None:
             blobs = blobs[0]
 
+        # a run without temperatures stores no ladder: its rows stay zero
+        betas = self.get_betas(discard=discard, thin=thin)[0]
+        if not np.any(betas):
+            betas = None
+
         # fill a State with quantities from the last sample in the chain
         sample = State(
             {
@@ -594,7 +599,7 @@ class Backend(object):
                 name: temp[0]
                 for name, temp in self.get_inds(discard=discard, thin=thin).items()
             },
-            betas=self.get_betas(discard=discard, thin=thin).squeeze(),
+            betas=betas,
             blobs=blobs,
             random_state=self.random_state,
         )
@@ -897,8 +902,8 @@ class Backend(object):
         # combine with original log prior
         self.log_prior = np.concatenate((self.log_prior, a), axis=0)
 
-        # temperorary addition for betas
-        a = np.empty((i, self.ntemps), dtype=self.dtype)
+        # temperorary addition for betas; zero means not written, as in an HDF5 file
+        a = np.zeros((i, self.ntemps), dtype=self.dtype)
         # combine with original betas
         self.betas = np.concatenate((self.betas, a), axis=0)
 
