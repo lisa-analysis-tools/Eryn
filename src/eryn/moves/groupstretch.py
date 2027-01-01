@@ -321,8 +321,7 @@ class NearestGroupStretchMove(GroupStretchMove):
         Override this method for a rule of your own. The move draws with these probabilities and puts
         their ratio into the acceptance, so the posterior stays right if they add up to 1 for each
         point, depend only on the arguments and on the group, and are ``-inf`` for empty places and for
-        leaves of the same walker. A branch with a rule needs an entry in ``scales``: without one the
-        move takes all members as equally likely and leaves the ratio out.
+        leaves of the same walker.
 
         Args:
             name (str): Branch name.
@@ -443,8 +442,6 @@ class NearestGroupStretchMove(GroupStretchMove):
         for name, (s, s_inds, moves, temp, walker, pick, log_w) in self._drawn.items():
             # a walker with a leaf that has no friend stays where it is
             log_ratio = log_ratio + xp.where((s_inds & ~moves).any(axis=-1), -xp.inf, 0.0)
-            if not self.scales.get(name):
-                continue
             y = xp.asarray(q[name])
             moved = self._inds_run.get(name)
             if moved is not None:  # Gibbs split: the other parameters keep their values

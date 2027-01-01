@@ -25,10 +25,6 @@ A list for developers. Each entry says where it is, what is known, what would se
 :class:`eryn.moves.NearestGroupStretchMove` uses the array library of the move throughout (``use_gpu=True``), but all its tests ran on a CPU.
 *To settle it:* compare a run on a GPU with the CPU and with a known answer. *Open since December 2026.*
 
-**A rule for friends in a branch without a scale.**
-If a subclass of :class:`eryn.moves.NearestGroupStretchMove` overrides ``friend_log_prob``, but the branch has no entry in ``scales``, the friends are drawn with the new rule and the acceptance has no factor for it. The posterior is then wrong, without a warning. The docstring and the tutorial say that an entry is needed.
-*To settle it:* leave the factor out only if ``friend_log_prob`` is the one of the class itself (``get_proposal`` in ``moves/groupstretch.py``). *Open since December 2026.*
-
 **One tutorial does not run.**
 ``examples/more_tutorials.ipynb`` uses the interface that ChainConsumer had before version 1.0, for three figures. It needs the package ``spectral`` from https://github.com/karnesis/spectral, which has to be installed from a clone. One cell says itself that it does not work.
 *To settle it:* use the present interface (``Chain``, ``PlotConfig`` and ``Truth`` of ``chainconsumer``; the notebook ``examples/eryn_group_moves.ipynb`` in the history of the repository, commit ``e92c321``, shows how), and repair or remove that cell. *Open since December 2026.*
