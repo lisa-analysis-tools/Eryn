@@ -40,6 +40,9 @@ it is not the first author of the package.
 
 - Messages go to the loggers under `eryn`, not to the screen. Warnings are still shown.
   `logging.basicConfig(level="INFO")` shows the rest.
+- `examples/more_tutorials.ipynb` runs again, without the package `spectral` and with ChainConsumer 1.0 or
+  later. The knots of the spectrum may have any order now, and the likelihood has the right width.
+  (`karnesis`)
 
 ### Deprecated
 
