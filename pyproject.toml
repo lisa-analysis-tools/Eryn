@@ -35,23 +35,14 @@ classifiers = [
 ]
 
 dependencies = [
-  "exceptiongroup; python_version<'3.11'", # To access ExceptionGroup with Python 3.9 and 3.10
   "h5py",
-  "jsonschema",                            # To validate content of file registry
   "matplotlib",
   "numpy",
   "pandas",
   "corner",
   "seaborn",                               # for runtime plots
-  "nvidia-ml-py",                          # To detect CUDA version if any
-  "platformdirs",                          # To locate config and data dir on all platforms
-  "pydantic",                              # To handle citations and references with advanced dataclasses
-  "pyyaml",                                # To read file registry
-  "requests",                              # To download files automatically
-  "rich",                                  # To display downlaod progress bar
   "scipy",
   "tqdm",
-  "wrapt",
 ]
 
 optional-dependencies.doc = [
@@ -80,6 +71,10 @@ optional-dependencies.testing = [
   "pytest",
   "scienceplots",                          # for runtime plots
 ]
+
+urls.Documentation = "https://lisa-analysis-tools.github.io/Eryn/"
+urls.Issues = "https://github.com/lisa-analysis-tools/Eryn/issues"
+urls.Source = "https://github.com/lisa-analysis-tools/Eryn"
 
 [tool.pyproject-fmt]
 max_supported_python = "3.14"
