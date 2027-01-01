@@ -759,8 +759,7 @@ class Backend(object):
             multiply_thin (bool, optional): If ``True``, multiply the result by ``thin`` so
                 it is in units of stored steps before thinning. Default ``True``.
             **kwargs: Forwarded to :func:`eryn.utils.utility.get_integrated_act`
-                (``window``, ``fast``, ``average``). Give ``window``, about five times the
-                result: with the default of 50 a long time comes out too short.
+                (``window``, ``fast``, ``average``). The window is automatic unless you give one.
 
         Returns:
             dict: Branch name to the autocorrelation times of its parameters, as returned by

@@ -86,12 +86,10 @@ No number can prove it. Look at three things.
        from eryn.utils.utility import get_integrated_act
 
        chain = sampler.get_chain()["model_0"][:, :1, :, 0]  # steps, cold chain, walkers, parameters
-       tau = get_integrated_act(chain, window=100).max()    # of the slowest parameter
+       tau = get_integrated_act(chain).max()                # of the slowest parameter
        print(f"{tau:.0f} steps, so {len(chain) * nwalkers / tau:.0f} independent samples")
 
-   ``window`` has to be about five times the result. If it is shorter, the result is too small, without a
-   warning: with the default of 50 it never comes out above 99. The run should be at least 50 times as long
-   as the result.
+   The run should be at least 50 times as long as the result. In a shorter run the result is too small.
 
 3. **A second run from other starting points.** It has to give the same answer. This is the only one of the
    three that can find a solution that all walkers have missed.

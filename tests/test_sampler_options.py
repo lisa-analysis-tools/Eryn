@@ -62,7 +62,7 @@ class PriorsTest(unittest.TestCase):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             self.make(ND)
-        with self.assertWarnsRegex(UserWarning, "3 parameters, and its priors are only for the first 2"):
+        with self.assertRaisesRegex(ValueError, "3 parameters, and its priors are only for the first 2.*wide limits"):
             self.make(ND - 1)
         with self.assertRaisesRegex(ValueError, "3 parameters, and its priors are for 4"):
             self.make(ND + 1)

@@ -20,6 +20,12 @@ it is not the first author of the package.
   born?** With births and deaths the posterior then comes out too wide, also with `freeze_after`. It is a
   small effect when the friends cover the whole posterior of a source. In a test where they cover half of
   it, the variance was 1.13 instead of 1. `NearestGroupStretchMove` does not have it. (#62)
+- **Every parameter needs a prior.** A branch with fewer priors than parameters is an error. The parameters without a
+  prior were sampled without limits, and without a word. If you want that, give them a `UniformDistribution` with wide
+  limits.
+- **Autocorrelation times come out longer.** `get_autocorr_time` and `get_integrated_act` choose the window themselves,
+  about five times the result, as `emcee` does. It was always 50 steps, so a result was never above 99. With
+  `window=50` you get the old numbers.
 - **Priors have moved to `eryn.priors`.** `eryn.prior` still works and gives a `DeprecationWarning`.
 - **New HDF5 files have one more axis,** for the independent samplers. The getters of the backend
   give the same shapes as before. Files of 1.2 can be read and continued.
@@ -51,11 +57,8 @@ it is not the first author of the package.
 ### Changed
 
 - Errors say what to do: when the start, the file or the likelihood has another shape than the sampler needs, when
-  walkers start outside of the prior, and when a branch has no prior. A branch with fewer priors than
-  parameters gives a warning. The parameters without a prior were sampled without limits, and without a word.
+  walkers start outside of the prior, and when a branch has no prior.
 - The documentation shows how to stop and go on, and how to tell whether a run has converged. It lists the new moves.
-  Give `get_autocorr_time` a `window` of about five times the result: with the default of 50, long times come out
-  too short.
 - Messages go to the loggers under `eryn`, not to the screen. Warnings are still shown.
   `logging.basicConfig(level="INFO")` shows the rest.
 - `examples/more_tutorials.ipynb` runs again, without the package `spectral` and with ChainConsumer 1.0 or

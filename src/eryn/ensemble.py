@@ -969,10 +969,10 @@ class EnsembleSampler(object):
                 raise ValueError(
                     f"Branch {name!r} has {ndim} parameters, and its priors are for {prior.ndim}."
                 )
-            warnings.warn(
+            raise ValueError(
                 f"Branch {name!r} has {ndim} parameters, and its priors are only for the first "
-                f"{prior.ndim}. The others may go anywhere, to infinity if the likelihood lets them.",
-                stacklevel=3,
+                f"{prior.ndim}. Without a prior a parameter may go anywhere, to infinity if the likelihood lets "
+                "it. Give every parameter one, for example UniformDistribution(low, high) with wide limits."
             )
 
     @property
