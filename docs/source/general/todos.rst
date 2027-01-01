@@ -25,10 +25,6 @@ A list for developers. Each entry says where it is, what is known, what would se
 :class:`eryn.moves.NearestGroupStretchMove` uses the array library of the move throughout (``use_gpu=True``), but all its tests ran on a CPU.
 *To settle it:* compare a run on a GPU with the CPU and with a known answer. *Open since December 2026.*
 
-**One tutorial does not run.**
-``examples/more_tutorials.ipynb`` uses the interface that ChainConsumer had before version 1.0, for three figures. It needs the package ``spectral`` from https://github.com/karnesis/spectral, which has to be installed from a clone. One cell says itself that it does not work.
-*To settle it:* use the present interface (``Chain``, ``PlotConfig`` and ``Truth`` of ``chainconsumer``; the notebook ``examples/eryn_group_moves.ipynb`` in the history of the repository, commit ``e92c321``, shows how), and repair or remove that cell. *Open since December 2026.*
-
 **Blobs that are Python objects, and more than one blob.**
 The sampler accepts one number per walker next to the log-likelihood (``EnsembleSampler.compute_log_like``). Objects raise an error.
 *To settle it:* store the blobs with their own shape, in both backends. *Open since 2021.*

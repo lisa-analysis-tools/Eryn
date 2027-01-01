@@ -62,6 +62,21 @@ python -m unittest discover
 ```
 
 
+## The packages
+
+You can use Eryn on its own, for any kind of data. It is also the sampler of a family of packages for the analysis of data from LISA. For those, install `lisaanalysistools` with a few extras, and you get the others with it.
+
+| Package | Import | What it is for | Install it yourself? |
+|---|---|---|---|
+| [lisaanalysistools](https://lisa-analysis-tools.github.io/lisa-analysis-tools/) | `lisatools` | detector, noise, signals, likelihoods, global fit | **yes** |
+| [gbgpu](https://lisa-analysis-tools.github.io/GBGPU/) | `gbgpu` | waveforms of galactic binaries | comes with the extra `gb` |
+| [bbhx](https://lisa-analysis-tools.github.io/BBHx/) | `bbhx` | waveforms of black hole binaries | comes with the extra `mbhb` |
+| **eryn** (this one) | `eryn` | the sampler: tempering, changing numbers of sources | comes along. Useful on its own, also outside LISA |
+| [gpubackendtools](https://lisa-analysis-tools.github.io/GPUBackendTools/) | `gpubackendtools` | the CPU and GPU code that all of them share | comes along |
+| [FastEMRIWaveforms](https://github.com/BlackHolePerturbationToolkit/FastEMRIWaveforms) | `few` | waveforms of extreme mass-ratio inspirals; a separate project | only for EMRIs |
+| [LATW](https://github.com/lisa-analysis-tools/LATW) | | the tutorials, as notebooks | to work through them |
+
+
 ## Contributing
 
 Please read [CONTRIBUTING](https://github.com/lisa-analysis-tools/Eryn/blob/main/CONTRIBUTING.md) for details on our code of conduct, and the process for submitting pull requests to us. See [CONTRIBUTORS](https://github.com/lisa-analysis-tools/Eryn/blob/main/CONTRIBUTORS.md) for those that have authored code for and contributed to Eryn.
