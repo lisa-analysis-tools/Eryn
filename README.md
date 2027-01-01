@@ -44,7 +44,7 @@ See [examples notebook](https://github.com/lisa-analysis-tools/Eryn/blob/main/ex
 
 ### Prerequisites
 
-Eryn is pure Python (it ships no compiled code). Its main dependencies are `numpy`, `scipy`, `h5py` (for the HDF5 backend), `tqdm`, `matplotlib`, `corner`, `pandas` and `seaborn` (the plotting utilities, imported with the sampler), and `gpubackendtools` (the array backend of the deprecated `ParaEnsembleSampler`). The full list is in `pyproject.toml`. `cupy` is optional: when it is installed, some classes can keep their arrays on the GPU.
+Eryn is pure Python (it ships no compiled code). Its main dependencies are `numpy`, `scipy`, `h5py` (for the HDF5 backend), `tqdm`, `matplotlib`, `corner`, `pandas` and `seaborn` (the plotting utilities, imported with the sampler). The full list is in `pyproject.toml`. `cupy` is optional: when it is installed, some classes can keep their arrays on the GPU. The deprecated `ParaEnsembleSampler` also needs `gpubackendtools`: `pip install "eryn[gpu]"`, for Python 3.12 and newer.
 
 ### Installing
 
@@ -68,7 +68,7 @@ Please read [CONTRIBUTING](https://github.com/lisa-analysis-tools/Eryn/blob/main
 
 ## Versioning
 
-We use [SemVer](http://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/lisa-analysis-tools/Eryn/tags).
+We use [SemVer](http://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/lisa-analysis-tools/Eryn/tags). [RELEASING.md](https://github.com/lisa-analysis-tools/Eryn/blob/main/RELEASING.md) says how a release is made.
 
 ## Citation
 

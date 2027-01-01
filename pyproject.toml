@@ -14,6 +14,8 @@ description = "Eryn: an omni-MCMC sampling package."
 
 readme = "README.md"
 
+license-files = ["LICENSE"]
+
 authors = [
   { name = "Michael Katz", email = "mikekatz04@gmail.com" },
 ]
@@ -29,28 +31,18 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
 ]
 
 dependencies = [
-  "exceptiongroup; python_version<'3.11'", # To access ExceptionGroup with Python 3.9 and 3.10
-  "gpubackendtools",                       # GBT backend registry: numpy/cupy access for paraensemble
   "h5py",
-  "jsonschema",                            # To validate content of file registry
   "matplotlib",
   "numpy",
   "pandas",
   "corner",
   "seaborn",                               # for runtime plots
-  "nvidia-ml-py",                          # To detect CUDA version if any
-  "platformdirs",                          # To locate config and data dir on all platforms
-  "pydantic",                              # To handle citations and references with advanced dataclasses
-  "pyyaml",                                # To read file registry
-  "requests",                              # To download files automatically
-  "rich",                                  # To display downlaod progress bar
   "scipy",
   "tqdm",
-  "wrapt",
-  "pytest>=9.1.1",
 ]
 
 optional-dependencies.doc = [
@@ -66,15 +58,26 @@ optional-dependencies.doc = [
   "corner"
 ]
 
+# The deprecated ParaEnsembleSampler takes its array module (NumPy or CuPy) from there. Not a
+# requirement of Eryn: it needs Python 3.12, and has no wheels for Windows and Intel Macs.
+optional-dependencies.gpu = [
+  "gpubackendtools>=0.2.0b1",
+]
+
 optional-dependencies.testing = [
   "matplotlib",
   "corner",
   "chainconsumer",
+  "pytest",
   "scienceplots",                          # for runtime plots
 ]
 
+urls.Documentation = "https://lisa-analysis-tools.github.io/Eryn/"
+urls.Issues = "https://github.com/lisa-analysis-tools/Eryn/issues"
+urls.Source = "https://github.com/lisa-analysis-tools/Eryn"
+
 [tool.pyproject-fmt]
-max_supported_python = "3.13"
+max_supported_python = "3.14"
 
 # Eryn modernization (2026-06-04): ruff config landed as part of the
 # modernization sprint. line-length 100 matches the punch list; target

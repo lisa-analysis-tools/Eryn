@@ -16,7 +16,7 @@ components from their submodules:
 
 Eryn ships no compiled code; the deprecated GPU path of
 :class:`~eryn.paraensemble.ParaEnsembleSampler` takes its array module from
-``gpubackendtools``.
+``gpubackendtools``, which only this class needs (``pip install "eryn[gpu]"``).
 
 Example:
     >>> import eryn
