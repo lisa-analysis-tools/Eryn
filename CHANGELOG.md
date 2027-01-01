@@ -70,10 +70,12 @@ it is not the first author of the package.
 **Things that failed**
 
 - `AdjustStretchProposalScale` failed at every call.
+- `State.get_log_posterior` of a run without temperatures, as in the tutorial.
 - `sample(skip_initial_state_check=False)`, `GaussianMove` with a vector of variances, plots without
   a sampler, and `get_value(..., branch_names="name")` with a single name.
 - NumPy 2. (#42, `mcoughlin`)
 - Diagnostic plots without a LaTeX installation. (`asantini29`)
+- With `scienceplots` installed and no LaTeX, every matplotlib figure failed after `import eryn`.
 
 ### Known issues
 

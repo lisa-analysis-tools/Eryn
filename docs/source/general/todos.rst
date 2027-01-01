@@ -25,6 +25,10 @@ A list for developers. Each entry says where it is, what is known, what would se
 ``docs/source/tutorial/Group_moves.ipynb`` is older than ``examples/eryn_group_moves.ipynb``, which explains why the friends of a leaf must not be chosen again at every step.
 *To settle it:* show the newer one, by copying it in ``docs/source/conf.py`` as for the first tutorial. *Open since December 2026.*
 
+**One tutorial does not run.**
+``examples/more_tutorials.ipynb`` uses the interface that ChainConsumer had before version 1.0, for three figures. It needs the package ``spectral`` from https://github.com/karnesis/spectral, which has to be installed from a clone. One cell says itself that it does not work.
+*To settle it:* use the present interface, as ``examples/eryn_group_moves.ipynb`` does, and repair or remove that cell. *Open since December 2026.*
+
 **Blobs that are Python objects, and more than one blob.**
 The sampler accepts one number per walker next to the log-likelihood (``EnsembleSampler.compute_log_like``). Objects raise an error.
 *To settle it:* store the blobs with their own shape, in both backends. *Open since 2021.*
@@ -36,6 +40,10 @@ The sampler accepts one number per walker next to the log-likelihood (``Ensemble
 **The name** ``inds_keep`` **in a branch supplemental.**
 If a branch supplemental has an entry with this name, the sampler sets it to ``False`` where the prior is zero (``EnsembleSampler.compute_log_like``). Nothing tells the user that the name is reserved.
 *To settle it:* document it with ``BranchSupplemental``, or pass the flags in another way. *Open since 2022.*
+
+**A misspelled argument of a move is ignored without a word.**
+``Move.__init__`` takes ``**kwargs`` and drops them, because moves with two parents pass the same arguments to both. The tutorial had ``n_iters_update`` in place of ``n_iter_update`` for years.
+*To settle it:* warn about a name that no ``__init__`` among the parents of the class knows. *Open since December 2026.*
 
 **Loops and copies that could be faster.**
 The prior is added up in a loop over all groups of leaves (``EnsembleSampler.compute_log_prior``), the births and deaths are chosen in a loop over all walkers (``moves/distgenrj.py``), and every temperature swap builds a new ``State`` (``moves/tempering.py``).
