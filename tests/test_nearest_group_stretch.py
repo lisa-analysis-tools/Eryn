@@ -348,6 +348,19 @@ class GroupTest(unittest.TestCase):
                 {"leaf": coords}, np.random.RandomState(2), s_inds_all={"leaf": inds})[1])
         np.testing.assert_array_equal(*factors)
 
+    def test_empty_places_with_nan(self):
+        # a backend gives nan for them, and the temperatures have different numbers of leaves
+        rng = np.random.RandomState(1)
+        coords = rng.uniform(0, P, (2, 16, 3, 2))
+        inds = np.arange(3) < np.array([3, 1])[:, None, None] * np.ones((1, 16, 1))
+        coords[~inds] = np.nan
+        move = NearestGroupStretchMove(
+            {"leaf": {0: 1.0}}, periodic=PeriodicContainer({"leaf": {1: P}}))
+        move.setup_friends(self.branches(coords, inds))
+        q, factors = move.get_proposal({"leaf": coords}, rng, s_inds_all={"leaf": inds})
+        self.assertTrue(np.all(np.isfinite(factors)))
+        self.assertTrue(np.all(np.isfinite(q["leaf"][inds])))
+
     def test_wrong_input(self):
         with self.assertRaisesRegex(ValueError, "nfriends"):
             NearestGroupStretchMove({"leaf": {0: 1.0}}, nfriends=4)

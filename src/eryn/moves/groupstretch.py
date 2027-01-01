@@ -312,7 +312,8 @@ class NearestGroupStretchMove(GroupStretchMove):
             owner = xp.where(inds, xp.arange(nwalkers)[None, :, None], -1).reshape(ntemps, -1)
             # leaves in use first, to drop the rest
             order = xp.argsort(-owner, axis=1)[:, : max(int((owner >= 0).sum(axis=1).max()), 1)]
-            coords = xp.asarray(branch.coords).reshape(ntemps, -1, ndim)
+            # empty places hold nan in a run that is continued from a file, and nan would spread
+            coords = xp.where(inds[..., None], xp.asarray(branch.coords), 0.0).reshape(ntemps, -1, ndim)
             self.friends[name] = (
                 xp.take_along_axis(coords, order[:, :, None], axis=1),
                 xp.take_along_axis(owner, order, axis=1),
