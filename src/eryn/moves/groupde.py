@@ -1,4 +1,9 @@
 # -*- coding: utf-8 -*-
+"""Differential evolution with partners from a copy of the ensemble that stands still.
+
+Both classes are abstract. See :class:`~eryn.moves.GroupMove` for the words *group* and *friend*, and
+for the methods that a subclass has to write.
+"""
 
 import numpy as np
 
@@ -8,13 +13,12 @@ from .de import DEMove, DESnookerMove
 __all__ = ["GroupDEMove", "GroupDESnookerMove"]
 
 class GroupDEMove(GroupMove, DEMove):
-    """Proposal like DE with stationary compliment.
+    """Differential evolution whose partners come from a copy of the ensemble that stands still.
 
-    This move uses the differential evolution proposal method and math, but the compliment
-    of walkers used to propose a new point is chosen from a stationary group
-    rather than the current walkers in the ensemble.
-
-    This move allows for "de"-like proposal to be used in Reversible Jump MCMC.
+    Uses the proposal of :class:`~eryn.moves.DEMove`, but the partners of a leaf are friends: members of
+    the group that :meth:`~eryn.moves.GroupMove.find_friends` returns. So it can be used with
+    births and deaths (reversible jump). Abstract: see :class:`~eryn.moves.GroupMove` for what a subclass
+    has to write, and which choices of friends keep the posterior right.
 
     Args:
         **kwargs (dict, optional): Keyword arguments passed to :class:`GroupMove` and
@@ -125,13 +129,12 @@ class GroupDEMove(GroupMove, DEMove):
 
 
 class GroupDESnookerMove(GroupMove, DESnookerMove):
-    """Proposal like DE Snooker with stationary compliment.
+    """Snooker differential evolution whose partners come from a copy of the ensemble that stands still.
 
-    This move uses the differential evolution snooker proposal method and math,
-    but the compliment of walkers used to propose a new point is chosen from a
-    stationary group rather than the current walkers in the ensemble.
-
-    This move allows for "snooker"-like proposal to be used in Reversible Jump MCMC.
+    Uses the proposal of :class:`~eryn.moves.DESnookerMove`, but the partners of a leaf are friends:
+    members of the group that :meth:`~eryn.moves.GroupMove.find_friends` returns. So it can be
+    used with births and deaths (reversible jump). Abstract: see :class:`~eryn.moves.GroupMove` for what
+    a subclass has to write, and which choices of friends keep the posterior right.
 
     Args:
         **kwargs (dict, optional): Keyword arguments passed to :class:`GroupMove` and

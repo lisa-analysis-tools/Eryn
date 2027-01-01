@@ -93,52 +93,104 @@ Red-Blue Parent Class
 Implemented Red-Blue Moves
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+:class:`~eryn.moves.StretchMove` is the default move of the sampler, and needs no settings. Use it
+for a single source, or for a fixed number of sources that have the same order in every walker. With
+births and deaths (reversible jump), or with sources in any order, use the group stretch of the next
+section: :ref:`group-moves`.
+
 .. autoclass:: eryn.moves.StretchMove
     :members:
     :show-inheritance:
     :inherited-members:
 
+.. _group-moves:
+
 Group Moves
-~~~~~~~~~~~~~~
+~~~~~~~~~~~
 
-Group moves use a stationary set of "friends", rebuilt every ``n_iter_update`` calls, in
-place of the live complementary ensemble. This keeps the stretch proposal usable with
-reversible jump; :class:`~eryn.ensemble.EnsembleSampler` warns when a plain
-:class:`~eryn.moves.StretchMove` is combined with reversible jump.
+Each walker carries a model with several sources. Eryn calls a source of the model a *leaf*. The
+plain stretch move pairs the leaves of two walkers by their number. With births and deaths (reversible
+jump) leaf 1 can be one source in this walker and another source in the next one. The line through
+both then leads nowhere useful, and the step is refused.
 
-:class:`~eryn.moves.NearestGroupStretchMove` is ready to use. It needs the parameters that tell
-the sources of a branch apart, with a scale for each: about three times the width of the posterior
-of one source, and well below the distance between two sources. The scale changes the speed, not
-the result. Here are two pulses in noise, with an unknown number of pulses. Parameter 1 is the time
-of a pulse:
+A group move keeps a copy of the leaves of all walkers, the *group*. The group stands still while the
+walkers move on. Each leaf draws one member of the group, its *friend*, and jumps along the line through
+the friend. :class:`~eryn.moves.NearestGroupStretchMove` draws friends that are near the leaf, so they
+belong to the same source, whatever their number was.
+
+.. list-table:: Which move for whom
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - Your model
+     - Move
+     - What you have to give
+   * - One source, or a fixed number of sources that have the same order in every walker
+     - :class:`~eryn.moves.StretchMove`, the default
+     - Nothing
+   * - Births and deaths, or sources in any order
+     - :class:`~eryn.moves.NearestGroupStretchMove`
+     - The parameters that tell your sources apart, and a scale for each
+   * - You need another rule for the friends
+     - A class of your own, see the end of the :doc:`tutorial </Group_stretch_tutorial>`
+     - The rule, and care that it leaves no bias
+
+Here is a complete program, which runs in less than a minute. The data hold three pulses in noise, one
+of them very faint. The program does not know how many there are:
 
 .. code-block:: python
 
     import numpy as np
     from eryn.ensemble import EnsembleSampler
     from eryn.moves import NearestGroupStretchMove
-    from eryn.priors import ProbDistContainer, UniformDistribution
+    from eryn.priors import Gaussian, ProbDistContainer, UniformDistribution
     from eryn.state import State
 
-    t = np.linspace(0, 10, 100)
-    pulses = lambda p: sum(a * np.exp(-((t - t0) ** 2) / 0.1) for a, t0 in p)
-    data = pulses([(5, 3), (5, 7)]) + np.random.randn(100)
-    log_like = lambda p: -0.5 * np.sum((data - pulses(p)) ** 2)
-    priors = {"pulse": ProbDistContainer({0: UniformDistribution(1, 10), 1: UniformDistribution(0, 10)})}
+    np.random.seed(2)
+    t = np.linspace(0, 10, 101)
 
-    move = NearestGroupStretchMove({"pulse": {1: 0.3}}, freeze_after=1000)
+    def model(pulses):  # one row per pulse: amplitude (parameter 0), time (parameter 1)
+        return sum(a * np.exp(-0.5 * ((t - t0) / 0.4) ** 2) for a, t0 in pulses)
+
+    data = model([(5, 2), (4, 5), (1.2, 8)]) + np.random.randn(len(t))
+
+    def log_like(pulses):
+        return -0.5 * np.sum((data - model(pulses)) ** 2)
+
+    priors = {"pulse": ProbDistContainer({0: Gaussian(0, 5), 1: UniformDistribution(0, 10)})}
+
+    # friends are pulses with nearly the same time (parameter 1), within about 0.15
+    move = NearestGroupStretchMove({"pulse": {1: 0.15}}, freeze_after=1000)
+
+    nwalkers, most = 32, 3
     sampler = EnsembleSampler(
-        20, 2, log_like, priors, branch_names=["pulse"], nleaves_max={"pulse": 5},
-        nleaves_min={"pulse": 1}, moves=move, rj_moves=True, tempering_kwargs=dict(ntemps=4),
+        nwalkers, 2, log_like, priors, branch_names=["pulse"],
+        nleaves_min=1, nleaves_max=most, moves=move, rj_moves=True,  # births and deaths
     )
-    start = State({"pulse": priors["pulse"].rvs(size=(4, 20, 5))},
-                  inds={"pulse": np.tile(np.arange(5) < 1, (4, 20, 1))})
-    sampler.run_mcmc(start, 2000, burn=1000)
 
-``freeze_after=1000`` stops the updates of the friends at the end of the burn-in, so that they
-cannot leave a bias in the samples that are stored. To choose the friends in another way, write a subclass of
-:class:`~eryn.moves.GroupStretchMove`, and read first in :class:`~eryn.moves.GroupMove` which
-choices keep the posterior right.
+    # every walker starts with one pulse, drawn from the prior; the other places are empty
+    coords = priors["pulse"].rvs(size=(1, nwalkers, most))  # 1 temperature
+    in_use = np.tile([True, False, False], (1, nwalkers, 1))
+    start = State({"pulse": coords}, inds={"pulse": in_use})
+    last = sampler.run_mcmc(start, 2000, burn=1000)
+
+    number = sampler.get_inds()["pulse"][:, 0].sum(axis=-1)  # pulses in use: (steps, walkers)
+    for n in (1, 2, 3):
+        print(f"{n} pulses in {np.mean(number == n):.2f} of the samples")
+
+* **The scale**, here 0.15 for the time: take three times the width of the posterior of one source, if that
+  is well below the distance between two sources. It changes the speed and not the result.
+* ``freeze_after``: until this call the group is copied again every 100 calls, so that it follows the
+  walkers to the sources. Then it stands still. Take the length of the burn-in, or less. The result is
+  exact only for a group that stands still.
+* **To continue a run** that has found its sources, make the move with ``freeze_after=0``. The calls are
+  counted from zero in every new process.
+* **An angle** is given to the sampler, for example ``periodic={"pulse": {2: 2 * np.pi}}`` for parameter 2.
+* **The number of sources** is changed by births and deaths, not by this move. So look at it on its own:
+  plot it against the step, and start a second run from somewhere else.
+
+The tutorial :doc:`/Group_stretch_tutorial` explains all this with pictures. It compares the two moves on
+the data of this program, shows why the result is right, and says when a group stretch is the wrong tool.
 
 Group Parent Class
 ^^^^^^^^^^^^^^^^^^^^^^^

@@ -29,6 +29,18 @@ class Mistake(NearestGroupStretchMove):
         return friends
 
 
+class OwnRule(NearestGroupStretchMove):
+    """As in the tutorial: another probability, here with a scale that depends on the friend."""
+
+    def friend_log_prob(self, name, x, temp, walker):
+        coords, owner = self.friends[name]
+        c, owner = coords[temp], owner[temp]
+        scale = self.scales[name][0] / np.maximum(abs(c[:, :, 0]), 0.5)
+        log_w = -0.5 * ((x[:, None, 0] - c[:, :, 0]) / scale) ** 2
+        log_w[(owner == -1) | (owner == walker[:, None])] = -np.inf
+        return log_w - np.logaddexp.reduce(log_w, axis=1, keepdims=True)
+
+
 def leaf_masks(nleaves_max, ndim):
     masks = np.zeros((nleaves_max, nleaves_max, ndim), dtype=bool)
     masks[np.arange(nleaves_max), np.arange(nleaves_max)] = True
@@ -133,6 +145,10 @@ class StaysExactTest(unittest.TestCase):
             with self.subTest(gibbs=name, scales=scale):
                 move = NearestGroupStretchMove(scale, gibbs_sampling_setup=setup)
                 self.assertLess(self.largest_deviation(move), 4.5)
+
+    def test_a_rule_of_your_own(self):
+        move = OwnRule({"leaf": {0: 0.7}, "other": {0: 0.3}}, gibbs_sampling_setup=["leaf", "other"])
+        self.assertLess(self.largest_deviation(move), 4.5)
 
     def test_sees_a_missing_factor(self):
         self.assertGreater(self.largest_deviation(Mistake({"leaf": {0: 0.7, 1: 0.7}})), 12)
