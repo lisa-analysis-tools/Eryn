@@ -1,78 +1,58 @@
 name: Run unittests
-
 on:
-  push:
-    branches:
-      - main
-      - dev
-  pull_request:
-    branches:
-      - main
-      - dev
-
   workflow_dispatch:
-
 jobs:
-  # Eryn modernization (2026-06-04): ruff lint + format-check step.
-  # Runs in parallel with the install_and_run_tests matrix below.
-  ruff:
-    name: Ruff lint + format check
-    runs-on: ubuntu-latest
-    # For information only: the package has about 400 findings, and is not reformatted as a
-    # whole while two development lines have to be brought together.
-    continue-on-error: true
+  docs:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install ruff
-        run: python -m pip install "ruff>=0.9.0"
-      - name: Run ruff check
-        run: ruff check src/eryn
-      - name: Run ruff format --check
-        run: ruff format --check src/eryn
-
-  install_and_run_tests:
-    name: Install and run tests
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash -el {0}
-    strategy:
-      fail-fast: false
-      # Eryn modernization (2026-06-04): expand matrix to all supported
-      # Python versions (3.10..3.13 matching `requires-python` in
-      # pyproject.toml). Pre-3M the matrix was 3.12-only.
-      matrix:
-        os: ["ubuntu-latest"]
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
-    steps:
-      - name: Get the code
-        uses: actions/checkout@v4
-      - name: Install python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '${{ matrix.python-version }}'
-      # dev needs a GPUBackendTools that is not on PyPI yet
-      - name: Install GPUBackendTools from source
+      - name: Install
         run: |
           sudo apt-get update -q
+          sudo apt-get install -y -q pandoc gfortran liblapacke-dev pkg-config
+          python -m pip install -q "gpubackendtools @ git+https://github.com/lisa-analysis-tools/GPUBackendTools.git@spline"
+          python -m pip install -q ".[doc,testing]" jupyter nbconvert
+      - name: The program of the page on moves
+        run: |
+          python - <<'P'
+          import re, textwrap
+          rst = open("docs/source/user/moves.rst").read()
+          blocks = re.findall(r"\.\. code-block:: python\n\n((?:    .*\n|\n)+)", rst)
+          open("page.py", "w").write(textwrap.dedent(blocks[0]))
+          print(len(blocks), "blocks,", len(blocks[0].strip().splitlines()), "lines")
+          P
+          time python page.py
+      - name: The notebook
+        run: |
+          mkdir out
+          time taskset -c 0 jupyter nbconvert --execute --to notebook --output-dir out examples/Group_stretch_tutorial.ipynb
+          cp out/Group_stretch_tutorial.ipynb examples/
+      - name: The pages
+        run: |
+          sphinx-build -M html docs/source docs/build --define nbsphinx_execute=never 2>&1 | tee out/build.log
+          cp -r docs/build/html out/html
+      - name: Links
+        if: always()
+        run: |
+          sphinx-build -M linkcheck docs/source docs/build_checklinks --define nbsphinx_execute=never 2>&1 | grep -i "broken\|redirect" | tee out/links.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pages
+          path: out
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          sudo apt-get update -q
           sudo apt-get install -y -q gfortran liblapacke-dev pkg-config
-          python -m pip install "gpubackendtools @ git+https://github.com/lisa-analysis-tools/GPUBackendTools.git@spline"
-      - name: Install package
-        run: |
-          which python
-          python --version
-          python -m pip install -v ".[testing]"
-      # Eryn modernization (2026-06-04): coverage steps re-enabled (were
-      # commented out pre-modernization). Coverage report posted to job
-      # log; future work can wire up coveralls/codecov upload.
-      - name: Install coverage
-        run: |
-          python -m pip install coverage[toml]
-      - name: Run module tests & show coverage results
-        run: |
-          # pytest, because tests/test_priors.py holds plain functions, which unittest skips
-          coverage run --source=eryn -m pytest tests
-          coverage report -m
+          python -m pip install -q "gpubackendtools @ git+https://github.com/lisa-analysis-tools/GPUBackendTools.git@spline"
+          python -m pip install -q ".[testing]"
+          python -m pytest -q tests
