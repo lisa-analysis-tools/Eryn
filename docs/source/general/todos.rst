@@ -21,13 +21,17 @@ Open questions
 
 A list for developers. Each entry says where it is, what is known, what would settle it, and since when it is open. When you add a TODO to the code, add it here too, and name this page in the comment. When one is settled, remove both. Last reviewed: 30 December 2026.
 
-**The page on group moves shows an old notebook.**
-``docs/source/tutorial/Group_moves.ipynb`` is older than ``examples/eryn_group_moves.ipynb``, which explains why the friends of a leaf must not be chosen again at every step.
-*To settle it:* show the newer one, by copying it in ``docs/source/conf.py`` as for the first tutorial. *Open since December 2026.*
+**The group stretch has not run on a GPU.**
+:class:`eryn.moves.NearestGroupStretchMove` uses the array library of the move throughout (``use_gpu=True``), but all its tests ran on a CPU.
+*To settle it:* compare a run on a GPU with the CPU and with a known answer. *Open since December 2026.*
+
+**A rule for friends in a branch without a scale.**
+If a subclass of :class:`eryn.moves.NearestGroupStretchMove` overrides ``friend_log_prob``, but the branch has no entry in ``scales``, the friends are drawn with the new rule and the acceptance has no factor for it. The posterior is then wrong, without a warning. The docstring and the tutorial say that an entry is needed.
+*To settle it:* leave the factor out only if ``friend_log_prob`` is the one of the class itself (``get_proposal`` in ``moves/groupstretch.py``). *Open since December 2026.*
 
 **One tutorial does not run.**
 ``examples/more_tutorials.ipynb`` uses the interface that ChainConsumer had before version 1.0, for three figures. It needs the package ``spectral`` from https://github.com/karnesis/spectral, which has to be installed from a clone. One cell says itself that it does not work.
-*To settle it:* use the present interface, as ``examples/eryn_group_moves.ipynb`` does, and repair or remove that cell. *Open since December 2026.*
+*To settle it:* use the present interface (``Chain``, ``PlotConfig`` and ``Truth`` of ``chainconsumer``; the notebook ``examples/eryn_group_moves.ipynb`` in the history of the repository, commit ``e92c321``, shows how), and repair or remove that cell. *Open since December 2026.*
 
 **Blobs that are Python objects, and more than one blob.**
 The sampler accepts one number per walker next to the log-likelihood (``EnsembleSampler.compute_log_like``). Objects raise an error.
