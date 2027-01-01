@@ -81,6 +81,8 @@ it is not the first author of the package.
 
 **Things that failed**
 
+- A run without temperatures can be continued from its backend. It stopped with an `AttributeError`, or,
+  when it was continued with `tempering_kwargs=dict(ntemps=1)`, sampled the prior. (#63)
 - `AdjustStretchProposalScale` failed at every call.
 - `State.get_log_posterior` of a run without temperatures, as in the tutorial.
 - `sample(skip_initial_state_check=False)`, `GaussianMove` with a vector of variances, plots without

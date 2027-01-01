@@ -62,7 +62,8 @@ Known Issues
 
 Defects found while documenting the current code (a selection, not a complete list); most are also described in the docstrings of the objects named.
 
-* :class:`eryn.ensemble.EnsembleSampler`: resuming an untempered run (default ``tempering_kwargs={}``) from an initialized backend raises ``AttributeError`` (a run started with ``tempering_kwargs=dict(ntemps=1)`` stores ``betas`` and resumes); a likelihood can return at most one blob column; a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
+* :class:`eryn.ensemble.EnsembleSampler`: a likelihood can return at most one blob column; a bare ``ProbDistContainer`` prior is stored under ``"model_0"``, so a single branch with another name needs ``priors={name: container}``.
+* :class:`eryn.moves.StretchMove` with births and deaths: a run that is continued from its backend stops with ``ValueError: At least one parameter value was NaN``. The backend gives ``nan`` for the leaves that are not in use, and the move takes them as partners. :class:`eryn.moves.NearestGroupStretchMove` does not.
 * :meth:`eryn.backends.Backend.get_info` raises ``ValueError`` for tempered, reversible-jump or ``nsamplers > 1`` runs (it calls ``get_autocorr_time`` unguarded).
 * :class:`eryn.moves.ReversibleJumpMove`: the ``tune`` attribute shadows :meth:`eryn.moves.Move.tune`, so ``sample(tune=True)`` with reversible-jump moves raises ``TypeError``.
 * :class:`eryn.moves.CombineMove`: reading ``accepted`` raises ``AttributeError`` (LISA Analysis Tools relies on that through ``hasattr``; read the docstring before changing it); pass bare moves, not ``(move, weight)`` tuples.

@@ -635,8 +635,8 @@ class Backend(object):
 
         Returns:
             np.ndarray: Inverse temperatures of shape ``(nsteps, ntemps)`` (axes changed as
-            described in :meth:`~eryn.backends.Backend.get_value`). Only meaningful for
-            tempered runs: the ladder is written only when the saved state carries
+            described in :meth:`~eryn.backends.Backend.get_value`). Zero for a run without
+            temperatures: the ladder is written only when the saved state carries
             ``betas``.
         """
         return self.get_value("betas", **kwargs)
@@ -662,8 +662,8 @@ class Backend(object):
     def get_a_sample(self, it):
         """Rebuild the :class:`~eryn.state.State` of one stored step.
 
-        Fills coordinates, ``inds``, ``log_like``, ``log_prior``, ``betas`` (never written,
-        so not meaningful, for untempered runs; see :meth:`get_betas`), blobs, the
+        Fills coordinates, ``inds``, ``log_like``, ``log_prior``, ``betas`` (``None`` for a run
+        without temperatures, which stores none; see :meth:`get_betas`), blobs, the
         running-sampler mask (``nsamplers > 1``) and the backend's latest
         ``random_state`` (the random state is not stored per step). Supplemental
         information is not stored and is not restored.
@@ -699,6 +699,11 @@ class Backend(object):
         else:
             samplers_running = None
 
+        # a run without temperatures stores no ladder: its rows stay zero
+        betas = self.get_betas(discard=discard, thin=thin)[0]
+        if not np.any(betas):
+            betas = None
+
         # fill a State with quantities from the last sample in the chain
         # for nsamplers > 1 the arrays come back with the sampler axis;
         # State folds them back into the internal folded representation
@@ -713,7 +718,7 @@ class Backend(object):
                 name: temp[0]
                 for name, temp in self.get_inds(discard=discard, thin=thin).items()
             },
-            betas=self.get_betas(discard=discard, thin=thin)[0],
+            betas=betas,
             blobs=blobs,
             random_state=self.random_state,
             nsamplers=self.nsamplers,
@@ -1077,8 +1082,8 @@ class Backend(object):
         # combine with original log prior
         self.log_prior = np.concatenate((self.log_prior, a), axis=0)
 
-        # temperorary addition for betas
-        a = np.empty((i, self.nsamplers, self.ntemps), dtype=self.dtype)
+        # temperorary addition for betas; zero means not written, as in an HDF5 file
+        a = np.zeros((i, self.nsamplers, self.ntemps), dtype=self.dtype)
         # combine with original betas
         self.betas = np.concatenate((self.betas, a), axis=0)
 

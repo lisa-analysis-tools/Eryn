@@ -405,22 +405,12 @@ does).
   counters, so changing the getter to raise anything else breaks every
   LAT stage build. The `accepted` setter and the acceptance-fraction
   properties do not unwrap `(move, weight)` tuples; pass bare moves.
-- **Resuming an untempered run fails**: with the default
-  `tempering_kwargs={}` the sampler has `temperature_control = None` and the
-  state carries no `betas`, so the backends never write them; `get_a_sample`
-  still returns a `State` with the stored (zero or uninitialized) betas, and
-  `sample()` then assigns them to the `None` temperature control
-  (`AttributeError`). This applies to `run_mcmc(None, ...)` on a resumed
-  backend and to passing `get_last_sample()` explicitly. Any non-empty
-  `tempering_kwargs`, even `{"ntemps": 1}`, builds a `TemperatureControl`
-  (`betas = [1.0]`) that `sample()` copies onto the state, so a run STARTED
-  that way writes `betas` and resumes. Resuming an existing untempered file
-  with such a sampler does not raise but loads the never-written betas rows
-  (HDF5 zeros, or `np.empty` memory) into the ladder. LAT's global fit is
-  NOT affected: `run.py`
-  builds `GlobalFitEngine` with `tempering_kwargs={"ntemps": self.ntemps}`
-  (a one-rung control in the stock fits) and resumes from
-  `GFHDFBackend.get_last_sample()`, whose `get_a_sample` wraps Eryn's.
+- **A run without temperatures stores no ladder**: with the default
+  `tempering_kwargs={}` the sampler has `temperature_control = None`, the
+  state carries no `betas`, and the rows in the backend stay zero.
+  `get_a_sample` gives `betas=None` for a row of zeros, so such a run can be
+  continued, also with `tempering_kwargs={"ntemps": 1}`
+  (`tests/test_going_on.py`).
 - **`EnsembleSampler` getters copy `Backend` docstrings at import**
   (`get_chain.__doc__ = Backend.get_chain.__doc__`, ...).
 - **`sample(skip_initial_state_check=False)`** refuses walkers that are not linearly

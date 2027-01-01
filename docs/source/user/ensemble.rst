@@ -34,14 +34,6 @@ How one run proceeds:
 
 Known limitations of the current code (each is described in the docstrings below):
 
-* Resuming an untempered run (the default ``tempering_kwargs={}``, so
-  ``temperature_control`` is ``None``) from an initialized backend
-  (``run_mcmc(None, ...)``, or passing ``get_last_sample()``) raises ``AttributeError``.
-  A run STARTED with ``tempering_kwargs=dict(ntemps=1)`` has a one-rung
-  :class:`~eryn.moves.tempering.TemperatureControl` (``betas = [1.0]``), stores ``betas``
-  and resumes. Do not resume an existing untempered file that way: its ``betas`` rows were
-  never written (zeros or uninitialized memory) and would be loaded into the ladder.
-* ``sample(skip_initial_state_check=False)`` raises ``AttributeError``.
 * A likelihood may return at most one blob column.
 * The sampler getters (``get_chain``, ``get_log_prior``, ...) copy their docstrings from
   :class:`~eryn.backends.Backend` at import. ``EnsembleSampler.get_log_like`` receives the
