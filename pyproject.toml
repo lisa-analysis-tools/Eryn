@@ -8,7 +8,7 @@ requires = [
 [project]
 name = "eryn" #@NAMESUFFIX@
 
-version = "1.2.8"
+version = "1.2.9"
 
 description = "Eryn: an omni-MCMC sampling package."
 
