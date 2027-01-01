@@ -356,6 +356,11 @@ class GroupTest(unittest.TestCase):
         move = NearestGroupStretchMove({"leaves": {0: 1.0}})
         with self.assertRaisesRegex(ValueError, "leaves"):
             move.setup_friends(self.branches(np.zeros((1, 4, 1, 1)), np.ones((1, 4, 1), dtype=bool)))
+        for wrong in (3, -1, "time"):
+            move = NearestGroupStretchMove({"leaf": {0: 1.0, wrong: 1.0}})
+            with self.assertRaisesRegex(ValueError, f"{wrong!r}.*'leaf'.*3 parameters.*0 to 2"):
+                move.setup_friends(
+                    self.branches(np.zeros((1, 4, 1, 3)), np.ones((1, 4, 1), dtype=bool)))
 
 
 if __name__ == "__main__":

@@ -256,8 +256,8 @@ class NearestGroupStretchMove(GroupStretchMove):
             There is no ``nfriends``, the scales take its place.
 
     Raises:
-        ValueError: A scale is not positive, ``nfriends`` is given, or a branch in ``scales`` does
-            not exist.
+        ValueError: A scale is not positive, ``nfriends`` is given, or ``scales`` has a branch or a
+            parameter that does not exist (seen at the first call).
 
     Example:
         .. code-block:: python
@@ -302,6 +302,12 @@ class NearestGroupStretchMove(GroupStretchMove):
         self.friends, self.alone, self._widths = {}, {}, {}
         for name, branch in branches.items():
             ntemps, nwalkers, nleaves_max, ndim = branch.shape
+            for ind in self.scales.get(name, {}):
+                if ind not in range(ndim):
+                    raise ValueError(
+                        f"scales has the parameter {ind!r} for the branch {name!r}, whose leaves have "
+                        f"{ndim} parameters, with the indices 0 to {ndim - 1}."
+                    )
             inds = xp.asarray(branch.inds)
             owner = xp.where(inds, xp.arange(nwalkers)[None, :, None], -1).reshape(ntemps, -1)
             # leaves in use first, to drop the rest
