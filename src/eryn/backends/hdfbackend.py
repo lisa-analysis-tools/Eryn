@@ -85,6 +85,12 @@ class HDFBackend(Backend):
             ``None``.
         store_missing_leaves (float, optional): Value stored for the coordinates of
             inactive leaves. Default ``np.nan``.
+        chunks (int, optional): Number of iterations per HDF5 chunk of the datasets
+            that grow with the chain (``log_like``, ``log_prior``, ``betas``, ``chain``,
+            ``inds``, ``blobs``, ...). If ``None``, ``h5py`` chooses the chunks, which
+            can span many iterations: each save then reads and rewrites whole chunks,
+            which slows down large chains once the file outgrows the page cache. ``1``
+            writes only the new iterations at each save. Default ``None``.
 
     Raises:
         ImportError: ``h5py`` is not installed.
@@ -110,6 +116,7 @@ class HDFBackend(Backend):
         compression=None,
         compression_opts=None,
         store_missing_leaves=np.nan,
+        chunks=None,
     ):
         if h5py is None:
             raise ImportError("you must install 'h5py' to use the HDFBackend")
@@ -128,6 +135,11 @@ class HDFBackend(Backend):
             self.dtype = dtype
 
         self.store_missing_leaves = store_missing_leaves
+        self.chunks = chunks
+
+    def _chunks(self, maxshape):
+        """Chunk shape of a dataset growing along its first axis (``None``: h5py's)."""
+        return None if self.chunks is None else (int(self.chunks),) + tuple(maxshape[1:])
 
     @property
     def initialized(self):
@@ -386,6 +398,7 @@ class HDFBackend(Backend):
                 "log_like",
                 (0, nsamplers, ntemps, nwalkers),
                 maxshape=(None, nsamplers, ntemps, nwalkers),
+                chunks=self._chunks((None, nsamplers, ntemps, nwalkers)),
                 dtype=self.dtype,
                 compression=self.compression,
                 compression_opts=self.compression_opts,
@@ -395,6 +408,7 @@ class HDFBackend(Backend):
                 "log_prior",
                 (0, nsamplers, ntemps, nwalkers),
                 maxshape=(None, nsamplers, ntemps, nwalkers),
+                chunks=self._chunks((None, nsamplers, ntemps, nwalkers)),
                 dtype=self.dtype,
                 compression=self.compression,
                 compression_opts=self.compression_opts,
@@ -404,6 +418,7 @@ class HDFBackend(Backend):
                 "betas",
                 (0, nsamplers, ntemps),
                 maxshape=(None, nsamplers, ntemps),
+                chunks=self._chunks((None, nsamplers, ntemps)),
                 dtype=self.dtype,
                 compression=self.compression,
                 compression_opts=self.compression_opts,
@@ -413,6 +428,7 @@ class HDFBackend(Backend):
                 "samplers_running",
                 (0, nsamplers),
                 maxshape=(None, nsamplers),
+                chunks=self._chunks((None, nsamplers)),
                 dtype=bool,
                 compression=self.compression,
                 compression_opts=self.compression_opts,
@@ -431,6 +447,7 @@ class HDFBackend(Backend):
                     name,
                     (0, nsamplers, ntemps, nwalkers, nleaves, ndim),
                     maxshape=(None, nsamplers, ntemps, nwalkers, nleaves, ndim),
+                    chunks=self._chunks((None, nsamplers, ntemps, nwalkers, nleaves, ndim)),
                     dtype=self.dtype,
                     compression=self.compression,
                     compression_opts=self.compression_opts,
@@ -440,6 +457,7 @@ class HDFBackend(Backend):
                     name,
                     (0, nsamplers, ntemps, nwalkers, nleaves),
                     maxshape=(None, nsamplers, ntemps, nwalkers, nleaves),
+                    chunks=self._chunks((None, nsamplers, ntemps, nwalkers, nleaves)),
                     dtype=bool,
                     compression=self.compression,
                     compression_opts=self.compression_opts,
@@ -876,6 +894,7 @@ class HDFBackend(Backend):
                         "blobs",
                         blobs_shape,
                         maxshape=(None,) + blobs_shape[1:],
+                        chunks=self._chunks((None,) + blobs_shape[1:]),
                         dtype=self.dtype,
                         compression=self.compression,
                         compression_opts=self.compression_opts,
